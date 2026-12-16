@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
       }
     });
     setContentView(web, new FrameLayout.LayoutParams(-1, -1));
-    base = getPreferences(MODE_PRIVATE).getString("server", "");
+    base = getPreferences(MODE_PRIVATE).getString("server", "https://beamdesk-7v2r.onrender.com");
     if (base.isEmpty()) askServer(null); else open();
   }
 
