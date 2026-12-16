@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const {
   app, BrowserWindow, Menu, Notification, Tray, clipboard, desktopCapturer, ipcMain, nativeImage, net,
-  powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell,
+  nativeTheme, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell,
 } = require('electron');
 const { Config } = require('./config');
 const { files } = require('./files');
@@ -119,7 +119,7 @@ const prefs = (preload) => ({ preload: path.join(__dirname, preload), contextIso
 function createMain(show) {
   mainWindow = new BrowserWindow({
     width: 900, height: 660, minWidth: 720, minHeight: 540, show: false, title: 'BeamDesk', icon: ICON,
-    autoHideMenuBar: true, backgroundColor: '#f4f5f3', webPreferences: {
+    autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#ffffff', webPreferences: {
       ...prefs('preload-main.js'),
       // Our X11 capture runs in a worker of this window and needs native calls,
       // which the sandbox forbids. The page itself still has no Node access.
@@ -141,7 +141,7 @@ function showMain() {
 function openViewer(params) {
   const win = new BrowserWindow({
     width: 1280, height: 780, minWidth: 480, minHeight: 320, title: `${params.label || params.id} - BeamDesk`, icon: ICON,
-    autoHideMenuBar: true, backgroundColor: '#101211', webPreferences: prefs('preload-viewer.js'),
+    autoHideMenuBar: true, backgroundColor: '#000000', webPreferences: prefs('preload-viewer.js'),
   });
   secure(win);
   win.removeMenu(); // otherwise Ctrl+R, Ctrl+W, F11... act here instead of remotely

@@ -1,16 +1,50 @@
-body { max-width: 860px; margin: 0 auto; padding: 0 24px 64px; font-size: 16px; }
-header { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; } .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); text-decoration: none; }
-nav { display: flex; gap: 20px; } a { color: var(--accent); }
-h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.1; letter-spacing: -.025em; text-wrap: balance; } h2 { font-size: 24px; margin-bottom: 6px; } h3 { font-size: 16px; margin: 24px 0 4px; }
-.hero { padding: 56px 0 40px; } .hero > p { font-size: 19px; margin: 14px 0 26px; max-width: 34em; color: var(--soft); }
-#go { max-width: 440px; } #go label { font-size: 14px; color: var(--soft); } #rid { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--card); } #go button { padding: 12px 22px; }
-section { padding: 28px 0; } .tabs { display: flex; gap: 4px; margin-top: 18px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tabs button { border: 0; background: none; border-radius: 0; padding: 10px 14px; color: var(--soft); border-bottom: 3px solid transparent; } .tabs [aria-selected=true] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
-[role=tabpanel] { background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 14px 14px; padding: 22px; } [role=tabpanel] p { margin: 10px 0; }
-.get { display: inline-block; background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 12px 20px; border-radius: 9px; text-decoration: none; } .get:not([href]) { background: var(--line); color: var(--soft); }
+html { scroll-behavior: smooth; }
+body { --side: max(24px, calc((100% - 1120px) / 2)); font-size: 17px; }
+body > header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px var(--side); background: #000; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 3; }
+.brand { font-size: 23px; font-weight: 700; letter-spacing: -.035em; color: var(--ink); text-decoration: none; }
+a { color: inherit; text-underline-offset: 3px; }
+nav { display: flex; gap: 4px; font-size: 15px; font-weight: 500; white-space: nowrap; }
+nav a { text-decoration: none; padding: 8px 14px; border-radius: 99px; transition: background-color .15s, color .15s; } nav a:hover { background: var(--fill-hover); }
+nav a:last-child { background: var(--accent); color: var(--accent-ink); } nav a:last-child:hover { background: var(--accent-hover); }
+
+h1 { font-size: clamp(42px, 5.6vw, 68px); font-weight: 700; line-height: 1; letter-spacing: -.045em; text-wrap: balance; }
+h2 { font-size: clamp(30px, 4vw, 42px); letter-spacing: -.035em; line-height: 1.1; margin-bottom: 10px; text-wrap: balance; } h3 { font-size: 18px; margin: 28px 0 4px; letter-spacing: -.015em; }
+section { padding: 72px var(--side); }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 56px; align-items: center; padding-block: 64px 56px; }
+.hero p.lead { font-size: 20px; line-height: 1.4; margin: 20px 0 32px; max-width: 30em; color: var(--soft); }
+.hero-copy > * { animation: rise .7s var(--ease) backwards; } .hero-copy > :nth-child(2) { animation-delay: .08s; } .hero-copy > :nth-child(3) { animation-delay: .16s; }
+#go { max-width: 440px; } #go label { font-size: 15px; font-weight: 500; display: block; margin-bottom: 6px; }
+#rid { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; } #go button { padding: 14px 26px; font-size: 17px; }
+
+/* The same desktop drawn twice: what happens on one screen happens on the other. */
+.scene { background: #000; border-radius: 24px; color: #fff; overflow: hidden; border: 1px solid var(--line); animation: rise .9s .1s var(--ease) backwards; }
+.scene svg { display: block; width: 100%; height: auto; }
+.scene .move { animation: move 7s var(--ease) infinite; }
+.scene .tap { transform-box: fill-box; transform-origin: center; opacity: 0; animation: tap 7s linear infinite; }
+.scene .win { transform-box: fill-box; transform-origin: 20% 100%; animation: win 7s var(--ease) infinite; }
+.scene .link { stroke-dasharray: 5 9; animation: link 1.2s linear infinite; }
+@keyframes move { 0%, 8% { transform: translate(250px, 70px); } 24%, 34% { transform: translate(42px, 168px); } 52%, 62% { transform: translate(226px, 118px); } 80%, 84% { transform: translate(263px, 33px); } 96%, 100% { transform: translate(250px, 70px); } }
+@keyframes tap { 0%, 26% { opacity: 0; transform: scale(.2); } 27% { opacity: .9; } 34%, 82% { opacity: 0; transform: scale(1.6); } 83% { opacity: 0; transform: scale(.2); } 84% { opacity: .9; } 91%, 100% { opacity: 0; transform: scale(1.6); } }
+@keyframes win { 0%, 28% { opacity: 0; transform: scale(.3); } 38%, 85% { opacity: 1; transform: none; } 91%, 100% { opacity: 0; transform: scale(.3); } }
+@keyframes link { to { stroke-dashoffset: -14; } }
+
+.tabs { display: flex; gap: 8px; margin: 28px 0 24px; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+.tabs button { border-radius: 99px; padding: 11px 20px; } .tabs [aria-selected=true] { background: var(--accent); color: var(--accent-ink); }
+[role=tabpanel] { max-width: 820px; animation: rise .4s var(--ease); } [role=tabpanel] p { margin: 12px 0; }
+.get { display: inline-block; background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 18px; padding: 16px 26px; border-radius: var(--r); text-decoration: none; transition: background-color .15s, transform .15s var(--ease); } .get[href]:hover { background: var(--accent-hover); } .get[href]:active { transform: scale(.98); } .get:not([href]) { background: var(--fill); color: var(--soft); }
 .get small { font-weight: 400; margin-left: 8px; }
-pre { position: relative; margin: 8px 0 14px; background: #17201c; color: #e8ece9; border-radius: 9px; padding: 14px 78px 14px 16px; overflow-x: auto; font: 14px/1.6 ui-monospace, "Ubuntu Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-pre button { position: absolute; top: 8px; right: 8px; background: #2c3833; border-color: #43534c; color: #e8ece9; padding: 4px 10px; font: 13px system-ui; }
-ol { padding-left: 22px; } li { margin: 8px 0; } summary { cursor: pointer; color: var(--accent); margin-top: 8px; }
-#after { border-left: 3px solid var(--accent); padding-left: 14px; margin: 14px 0; }
-@media (max-width: 560px) { header { gap: 16px; } nav { gap: 14px; font-size: 14px; white-space: nowrap; } .hero { padding-top: 28px; } }
+pre { position: relative; margin: 10px 0 18px; background: #000; color: #fff; border: 1px solid #333; border-radius: 12px; padding: 18px 92px 18px 20px; font: 14px/1.7 ui-monospace, "Ubuntu Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre button { position: absolute; top: 12px; right: 12px; background: #fff; color: #000; padding: 6px 13px; font: 600 13px "Host Grotesk", system-ui; } pre button:hover { background: #d6d6d6; }
+ol { padding-left: 22px; } li { margin: 8px 0; } summary { cursor: pointer; font-weight: 600; margin-top: 12px; }
+#after { border-left: 3px solid var(--ink); padding-left: 18px; margin: 18px 0; animation: rise .4s var(--ease); }
+
+.setup { background: var(--bg); }
+.steps { list-style: none; counter-reset: n; padding: 0; margin: 36px 0 28px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.steps li { counter-increment: n; margin: 0; padding-top: 18px; border-top: 2px solid var(--ink); color: var(--soft); } .steps b { color: var(--ink); }
+.steps li::before { content: counter(n); display: block; font-size: 44px; line-height: 1.1; font-weight: 700; letter-spacing: -.04em; color: var(--ink); margin-bottom: 14px; }
+@supports (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) { .steps li { animation: rise linear backwards; animation-timeline: view(); animation-range: entry 0% entry 80%; } } }
+
+@media (max-width: 860px) { .hero { grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block: 40px; } section { padding-block: 52px; } .steps { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { body { --side: 18px; } nav { font-size: 14px; } nav a:first-child { display: none; } .brand { font-size: 20px; } }
+
+.brand { display: flex; align-items: center; gap: 10px; } .brand .eyes { animation-iteration-count: infinite; animation-duration: 5s; }

@@ -26,6 +26,7 @@ function cover(title, text, { id = false, password = false, go = null, cancel = 
   $('ask-id').hidden = !id; $('ask-password').hidden = !password; $('remember-row').hidden = !native;
   $('cover-go').hidden = !go; $('cover-go').textContent = go || '';
   $('cover-cancel').hidden = !cancel; $('cover-cancel').textContent = cancel || '';
+  $('cover-card').classList.toggle('busy', !go); // still working on it
   if (id) $('id-input').focus(); else if (password) $('password').focus(); else if (go) $('cover-go').focus();
 }
 let onGo = () => {};
@@ -49,6 +50,7 @@ function askPassword({ wrong, locked }) {
     if (wrong) native?.badPassword();
     cover(params.label || params.id, wrong ? 'That password is not right. One-time passwords change after every session.' : 'Enter the password shown on the other computer.', { password: true, go: 'Connect' });
     $('password').select();
+    if (wrong && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('cover-card').animate({ transform: ['none', 'translateX(-9px)', 'translateX(8px)', 'translateX(-5px)', 'translateX(3px)', 'none'] }, 380);
   }
   onGo = () => { const p = $('password').value.trim(); if (p) { usedPassword = p; session.login(p); } };
 }

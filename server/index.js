@@ -12,7 +12,7 @@ const { WebSocketServer } = require('ws');
 const UI_DIR = path.join(__dirname, '..', 'app', 'ui');
 const NOBLE_DIR = path.join(path.dirname(require.resolve('@noble/hashes/utils.js')));
 const SITE_DIR = path.join(__dirname, 'site');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const SESSION_GRACE_MS = 60_000;
 const CSP = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'";
 
@@ -148,7 +148,7 @@ function serveStatic(req, res, opts) {
   fs.readFile(file, (err, body) => {
     if (err) { res.writeHead(404).end('Not found'); return; }
     res.writeHead(200, {
-      'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
+      'content-type': type, 'cache-control': type === 'font/woff2' ? 'public, max-age=2592000' : 'no-cache', 'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': CSP,
     });
     res.end(req.method === 'HEAD' ? undefined : body);

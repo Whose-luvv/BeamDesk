@@ -5,6 +5,12 @@ import { deriveKey, toHex } from './shared/auth.js';
 const native = window.native;
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// Shows a new value with a short reveal.
+function swap(node, text) {
+  if (node.textContent === text) return;
+  node.textContent = text;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) node.animate([{ opacity: 0, transform: 'translateY(.35em)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
 const groups = (id) => id.replace(/(\d{3})(?=\d)/g, '$1 ');
 
 let config = await native.getConfig();
@@ -37,10 +43,10 @@ function connectServer() {
   host.attach(s);
 }
 native.onWake(() => signaling?.kick());
-const showId = () => { $('my-id').textContent = online && config.deviceId ? groups(config.deviceId) : '—'; $('copy-id').disabled = !online; };
+const showId = () => { swap($('my-id'), online && config.deviceId ? groups(config.deviceId) : '—'); $('copy-id').disabled = !online; };
 
 // --- this computer ---
-host.addEventListener('password', () => { $('my-password').textContent = host.password; });
+host.addEventListener('password', () => { swap($('my-password'), host.password); });
 const copy = (button, text) => { native.writeClipboard(text); const old = button.textContent; button.textContent = 'Copied'; setTimeout(() => { button.textContent = old; }, 1200); };
 $('copy-id').onclick = (e) => copy(e.target, config.deviceId);
 $('copy-password').onclick = (e) => copy(e.target, host.password);

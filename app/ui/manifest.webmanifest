@@ -1,1 +1,1 @@
-{ "name": "BeamDesk", "short_name": "BeamDesk", "start_url": "/viewer.html", "scope": "/", "display": "standalone", "background_color": "#101211", "theme_color": "#0b6e4f", "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }] }
+{ "name": "BeamDesk", "short_name": "BeamDesk", "start_url": "/viewer.html", "scope": "/", "display": "standalone", "background_color": "#000000", "theme_color": "#000000", "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }] }
