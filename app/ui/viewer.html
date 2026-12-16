@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'">
+<title>BeamDesk</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BeamDesk">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/viewer.css">
+<script type="module" src="/viewer.js"></script>
+</head>
+<body>
+<nav id="bar" hidden>
+  <span id="peer" class="ellipsis"></span>
+  <select id="display" aria-label="Display" hidden></select>
+  <button class="quiet" data-menu="view-menu" aria-expanded="false">View</button>
+  <button id="keys-button" class="quiet" data-menu="keys-menu" aria-expanded="false">Keys</button>
+  <button id="keyboard" class="quiet" hidden aria-pressed="false">Keyboard</button>
+  <button id="sound" class="quiet" aria-pressed="false">Sound</button>
+  <button id="files-toggle" class="quiet" aria-pressed="false">Files</button>
+  <button id="chat-toggle" class="quiet" aria-pressed="false">Chat</button>
+  <button id="fullscreen" class="quiet" title="Ctrl+Alt+F">Full screen</button>
+  <button id="stats-toggle" class="quiet" aria-pressed="false" title="Connection details"><span id="ping">–</span></button>
+  <button id="disconnect" class="danger">Disconnect</button>
+</nav>
+<div id="view-menu" class="menu" hidden>
+  <b>Size</b>
+  <button data-view="fit">Fit to window <kbd>Ctrl+Alt+0</kbd></button>
+  <button data-view="width">Fit to width</button>
+  <button data-view="stretch">Stretch to window</button>
+  <button data-view="1">Original size <kbd>Ctrl+Alt+1</kbd></button>
+  <div class="row"><button id="zoom-out" aria-label="Zoom out" title="Ctrl+Alt+Minus">−</button><output id="zoom" class="grow"></output><button id="zoom-in" aria-label="Zoom in" title="Ctrl+Alt+Plus">+</button></div>
+  <div class="grid"><button data-view="0.5">50%</button><button data-view="0.75">75%</button><button data-view="1.5">150%</button><button data-view="2">200%</button><button data-view="3">300%</button><button data-view="4">400%</button></div>
+  <b>Picture quality</b>
+  <select id="quality" aria-label="Picture quality">
+    <option value="balanced">Original quality</option><option value="sharp">Lossless-like, more data</option><option value="speed">Fastest, for slow connections</option>
+  </select>
+  <b>Options</b>
+  <label class="row"><input type="checkbox" id="view-only"> View only, send no input</label>
+  <label class="row"><input type="checkbox" id="smooth" checked> Smooth scaling</label>
+  <button id="screenshot">Save a screenshot</button>
+</div>
+<div id="keys-menu" class="menu" hidden>
+  <b>Send to the remote computer</b>
+  <div id="combos"></div>
+  <b>Function keys</b>
+  <div id="fkeys" class="grid"></div>
+  <button id="type-clipboard">Type my clipboard as keystrokes</button>
+  <p class="small soft">In full screen, all shortcuts such as Alt+Tab go straight to the remote computer. These stay here: Ctrl+Alt+F full screen, Ctrl+Alt+0 fit, Ctrl+Alt+1 original size, Ctrl+Alt+Plus and Minus zoom, Ctrl+Alt+V view only.</p>
+</div>
+<div id="stage" tabindex="0">
+  <div id="canvas">
+    <video id="screen" autoplay muted playsinline disablepictureinpicture></video>
+    <img id="ghost" alt="" hidden>
+  </div>
+  <audio id="audio" autoplay></audio>
+</div>
+<div id="over">
+  <dl id="stats" hidden></dl>
+  <p id="notice" role="status" hidden></p>
+  <p id="drop" hidden>Drop to copy to the remote computer</p>
+</div>
+<div id="softkeys" hidden><textarea id="soft-input" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type here"></textarea></div>
+<aside id="files" hidden aria-label="Files">
+  <div class="row"><h2 class="grow">Remote files</h2><button id="upload" class="primary">Upload</button><input id="upload-input" type="file" multiple hidden></div>
+  <div class="row"><button id="up" class="quiet" aria-label="Parent folder">↑</button><span id="path" class="grow small soft ellipsis"></span><button id="reload" class="quiet">Reload</button></div>
+  <ul id="list"></ul>
+  <div id="transfers"></div>
+</aside>
+<aside id="chat" hidden aria-label="Chat">
+  <h2>Chat</h2>
+  <div id="log" class="chat"></div>
+  <form id="chat-form" class="row"><input id="chat-text" placeholder="Write a message" maxlength="4000" autocomplete="off" aria-label="Message"><button>Send</button></form>
+</aside>
+<div id="cover">
+  <form id="cover-card">
+    <h2 id="cover-title">BeamDesk</h2>
+    <p id="cover-text" class="soft" role="status"></p>
+    <div id="ask-id" hidden><label for="id-input" class="small soft">Remote ID</label><input id="id-input" inputmode="numeric" autocomplete="off" maxlength="14"></div>
+    <div id="ask-password" hidden>
+      <label for="password" class="small soft">Password</label><input id="password" type="password" autocomplete="off">
+      <label id="remember-row" class="row small"><input type="checkbox" id="remember"> Remember on this computer</label>
+    </div>
+    <div class="row" style="justify-content:flex-end"><button type="button" id="cover-cancel">Cancel</button><button id="cover-go" class="primary" hidden>Connect</button></div>
+  </form>
+</div>
+</body>
+</html>

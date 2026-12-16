@@ -1,0 +1,153 @@
+import { Host } from './host.js';
+import { Signaling, serverUrl } from './shared/signaling.js';
+import { deriveKey, toHex } from './shared/auth.js';
+
+const native = window.native;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const groups = (id) => id.replace(/(\d{3})(?=\d)/g, '$1 ');
+
+let config = await native.getConfig();
+let signaling = null; let currentUrl = null; let online = false;
+const host = new Host(() => config);
+
+// --- server connection ---
+function status(kind, text) { $('status').className = `row small soft grow ${kind}`; $('status').lastElementChild.textContent = text; }
+function connectServer() {
+  let url = '';
+  const address = config.embeddedServer && config.embeddedRunning ? `127.0.0.1:${config.embeddedPort}` : config.server;
+  try { url = serverUrl(address); } catch { status('down', 'The server address is not valid'); }
+  $('setup').hidden = !!address;
+  if (url === currentUrl) return;
+  currentUrl = url; online = false;
+  signaling?.close(); signaling = null;
+  showId();
+  if (!url) { if (!address) status('', 'No server set'); return; }
+  status('', 'Connecting to the server…');
+  const s = signaling = new Signaling(url);
+  s.on('up', () => s.send({ t: 'register', id: config.deviceId, token: config.token }))
+    .on('registered', async (m) => {
+      online = true; status('up', 'Ready for connections');
+      if (m.id !== config.deviceId) config = await native.setConfig({ deviceId: m.id });
+      showId();
+    })
+    .on('down', () => { online = false; status('down', 'Server not reachable, retrying…'); showId(); })
+    .on('error', (m) => { if (m.code === 'rate-limited' && !online) status('down', 'The server refused: too many attempts'); })
+    .on('replaced', () => { s.close(); status('down', 'This ID is in use by another copy of BeamDesk'); });
+  host.attach(s);
+}
+native.onWake(() => signaling?.kick());
+const showId = () => { $('my-id').textContent = online && config.deviceId ? groups(config.deviceId) : '—'; $('copy-id').disabled = !online; };
+
+// --- this computer ---
+host.addEventListener('password', () => { $('my-password').textContent = host.password; });
+const copy = (button, text) => { native.writeClipboard(text); const old = button.textContent; button.textContent = 'Copied'; setTimeout(() => { button.textContent = old; }, 1200); };
+$('copy-id').onclick = (e) => copy(e.target, config.deviceId);
+$('copy-password').onclick = (e) => copy(e.target, host.password);
+$('new-password').onclick = () => host.newPassword();
+
+// --- connect ---
+$('remote-id').oninput = (e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 9); e.target.value = groups(d); $('connect-error').textContent = ''; };
+$('connect').onsubmit = (e) => {
+  e.preventDefault();
+  const id = $('remote-id').value.replace(/\D/g, '');
+  const err = id.length !== 9 ? 'An ID has 9 digits.' : id === config.deviceId ? 'That is this computer.' : !currentUrl ? 'Choose a connection server first.' : '';
+  $('connect-error').textContent = err;
+  if (!err) native.openViewer({ id });
+};
+function showDevices() {
+  $('recent').hidden = !config.devices.length;
+  $('devices').replaceChildren(...config.devices.map((d) => {
+    const name = el('span', { className: 'grow ellipsis', textContent: d.label, title: d.label });
+    const rename = el('button', { className: 'quiet', textContent: 'Rename' });
+    rename.onclick = () => {
+      const input = el('input', { value: d.label, maxLength: 60 });
+      input.setAttribute('aria-label', 'Name');
+      let done = false;
+      const finish = (save) => { if (done) return; done = true; if (save && input.value.trim() && input.value !== d.label) native.renameDevice(d.id, input.value.trim()); else showDevices(); };
+      input.onkeydown = (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+      input.onblur = () => finish(true);
+      name.replaceChildren(input); input.select();
+    };
+    return el('li', {}, name, el('span', { className: 'num soft', textContent: groups(d.id) }),
+      el('span', { className: 'small soft', textContent: d.hasPassword ? 'password saved' : '' }), rename,
+      el('button', { className: 'quiet', textContent: 'Forget', onclick: () => native.forgetDevice(d.id) }),
+      el('button', { textContent: 'Connect', onclick: () => native.openViewer({ id: d.id }) }));
+  }));
+}
+
+// --- active sessions ---
+const cards = new Map();
+host.addEventListener('change', () => {
+  for (const [s, c] of cards) if (!host.sessions.has(s.sid)) { c.root.remove(); cards.delete(s); }
+  for (const s of host.sessions.values()) {
+    if (!s.authed) continue;
+    let c = cards.get(s);
+    if (!c) {
+      const picker = el('input', { type: 'file', multiple: true, hidden: true });
+      picker.onchange = () => { for (const f of picker.files) s.offerFile(f); picker.value = ''; };
+      const log = el('div', { className: 'chat' });
+      const text = el('input', { placeholder: 'Write a message', maxLength: 4000 });
+      text.setAttribute('aria-label', `Message to ${s.name}`);
+      const form = el('form', {}, text, el('button', { textContent: 'Send' }));
+      form.onsubmit = (e) => { e.preventDefault(); if (text.value.trim()) s.say(text.value.trim()); text.value = ''; };
+      const root = el('section', { className: 'session' },
+        el('div', { className: 'row' }, el('div', { className: 'grow' }, el('h2', { textContent: `${s.name} is connected` }),
+          el('p', { className: 'small soft', textContent: `Since ${new Date(s.since).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. They can see this screen.` })),
+        picker, el('button', { textContent: 'Send file', onclick: () => picker.click() }),
+        el('button', { className: 'danger', textContent: 'Disconnect', onclick: () => s.close('The other side ended the session') })), log, form);
+      c = { root, log, shown: 0 };
+      cards.set(s, c); $('sessions').append(root);
+    }
+    for (; c.shown < s.chat.length; c.shown++) c.log.append(el('p', { className: s.chat[c.shown].me ? 'me' : '', textContent: s.chat[c.shown].text }));
+    c.log.scrollTop = c.log.scrollHeight;
+  }
+});
+
+const asking = [];
+host.addEventListener('approve', (e) => { asking.push(e.detail); native.attention(); askNext(); });
+host.addEventListener('change', () => { if (asking[0]?.closed) { $('approve').close(); asking.shift(); askNext(); } });
+function askNext() { if (!$('approve').open && asking.length) { $('approve-name').textContent = asking[0].name; $('approve').showModal(); } }
+const answer = (yes) => { $('approve').close(); asking.shift()?.answer(yes); askNext(); };
+$('approve-yes').onclick = () => answer(true);
+$('approve-no').onclick = () => answer(false);
+$('approve').oncancel = (e) => { e.preventDefault(); answer(false); };
+
+// --- settings ---
+const TOGGLES = ['startAtLogin', 'askBeforeConnect', 'allowControl', 'allowClipboard', 'allowFiles', 'allowAudio'];
+async function set(patch) { config = await native.setConfig(patch); render(); }
+function render() {
+  connectServer(); showId(); showDevices();
+  $('input-warning').hidden = !config.inputError; $('input-warning').textContent = config.inputError || '';
+  $('unattended').textContent = config.accessKey ? 'Your permanent password works too, any time.' : 'Changes after every session. To connect when nobody is here, set a permanent password in Settings.';
+  for (const t of TOGGLES) $(`s-${t}`).checked = config[t];
+  if (document.activeElement !== $('s-server')) $('s-server').value = config.server;
+  if (document.activeElement !== $('s-name')) $('s-name').value = config.name;
+  $('s-server').disabled = config.embeddedServer && config.embeddedRunning;
+  $('s-embedded').checked = config.embeddedServer;
+  $('embedded-info').textContent = config.embeddedError ? `Could not start: ${config.embeddedError}`
+    : config.embeddedRunning ? `On the other computers, enter ${config.addresses.map((a) => `${a}:${config.embeddedPort}`).join(' or ') || `this computer's address with port ${config.embeddedPort}`}`
+      : 'Enough for computers on the same network.';
+  $('embedded-info').className = config.embeddedError ? 'bad' : '';
+  $('s-password-info').textContent = config.accessKey ? 'A permanent password is set.' : 'Not set. Only the one-time password works.';
+  $('s-password-clear').hidden = !config.accessKey;
+}
+for (const t of TOGGLES) $(`s-${t}`).onchange = async (e) => { await set({ [t]: e.target.checked }); host.each((s) => s.permissionsChanged()); };
+$('s-server').onchange = (e) => set({ server: e.target.value.trim() });
+$('s-name').onchange = (e) => set({ name: e.target.value.trim() });
+$('s-embedded').onchange = (e) => set({ embeddedServer: e.target.checked });
+$('s-password-save').onclick = async () => {
+  const p = $('s-password').value;
+  if (p.length < 10) { $('s-password-info').textContent = 'Use at least 10 characters.'; return; }
+  await set({ accessKey: toHex(await deriveKey(p, config.salt)) });
+  $('s-password').value = '';
+};
+$('s-password-clear').onclick = () => set({ accessKey: null });
+$('settings').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } });
+$('open-settings').onclick = () => $('settings').showModal();
+$('setup-enter').onclick = () => { $('settings').showModal(); $('s-server').focus(); };
+$('setup-host').onclick = async () => { await set({ embeddedServer: true }); $('settings').showModal(); };
+
+native.onConfig((c) => { config = c; render(); });
+await host.init();
+render();

@@ -1,0 +1,28 @@
+# Render blueprint: website and connection server.
+services:
+  - type: web
+    name: beamdesk
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: npm run server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: RELEASE_REPO
+        value: Whose-luvv/BeamDesk
+      # Only for a private repository: a GitHub token that may read its contents.
+      - key: RELEASE_TOKEN
+        sync: false
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: TRUST_PROXY
+        value: "1"
+      # A hosted TURN relay, for devices that cannot reach each other directly.
+      - key: TURN_URLS
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_PASSWORD
+        sync: false

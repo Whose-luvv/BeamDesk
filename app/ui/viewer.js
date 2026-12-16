@@ -1,0 +1,423 @@
+import { ViewerSession } from './shared/session.js';
+import { serverUrl } from './shared/signaling.js';
+import { View } from './view.js';
+import { setupTouch } from './touch.js';
+
+// Runs in the app (window.native is set) and as a plain web page from the server.
+const native = window.native || null;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const stage = $('stage'); const video = $('screen');
+const isMac = /Mac/.test(navigator.platform);
+
+let params = native ? await native.params() : { id: '', password: '', server: location.origin, name: window.AndroidApp ? 'Android device' : 'Web browser', label: '' };
+const view = new View(stage, $('canvas'), video);
+let session = null; let allowed = {}; let usedPassword = null; let dir = null;
+let readClip = native ? native.readClipboard : () => navigator.clipboard?.readText?.() ?? Promise.resolve('');
+const writeClip = native ? native.writeClipboard : (t) => (window.AndroidApp ? window.AndroidApp.writeClipboard(t) : navigator.clipboard?.writeText?.(t));
+const android = window.AndroidApp || null; // set inside the Android app
+if (android) readClip = async () => android.readClipboard();
+else if (navigator.userAgent.includes('Firefox')) readClip = () => Promise.resolve(''); // would show a paste prompt each time
+
+// --- connecting ---
+function cover(title, text, { id = false, password = false, go = null, cancel = native ? 'Close' : null } = {}) {
+  $('cover').hidden = false;
+  $('cover-title').textContent = title; $('cover-text').textContent = text;
+  $('ask-id').hidden = !id; $('ask-password').hidden = !password; $('remember-row').hidden = !native;
+  $('cover-go').hidden = !go; $('cover-go').textContent = go || '';
+  $('cover-cancel').hidden = !cancel; $('cover-cancel').textContent = cancel || '';
+  if (id) $('id-input').focus(); else if (password) $('password').focus(); else if (go) $('cover-go').focus();
+}
+let onGo = () => {};
+$('cover-card').onsubmit = (e) => { e.preventDefault(); onGo(); };
+$('cover-cancel').onclick = () => { session?.close(); if (native) native.close(); else askId(); };
+
+function askId() {
+  cover('Connect to a computer', 'Enter the ID shown in BeamDesk on the other computer.', { id: true, go: 'Connect', cancel: null });
+  onGo = () => {
+    const id = $('id-input').value.replace(/\D/g, '');
+    if (id.length !== 9) { $('cover-text').textContent = 'An ID has 9 digits.'; return; }
+    params = { ...params, id, label: id }; connect();
+  };
+}
+function askPassword({ wrong, locked }) {
+  if (locked) {
+    cover('Locked', `Too many wrong passwords. Try again in ${Math.ceil(locked / 60000)} min.`, { password: true, go: 'Try again' });
+  } else if (params.password && !wrong) {
+    usedPassword = params.password; params.password = ''; session.login(usedPassword); return;
+  } else {
+    if (wrong) native?.badPassword();
+    cover(params.label || params.id, wrong ? 'That password is not right. One-time passwords change after every session.' : 'Enter the password shown on the other computer.', { password: true, go: 'Connect' });
+    $('password').select();
+  }
+  onGo = () => { const p = $('password').value.trim(); if (p) { usedPassword = p; session.login(p); } };
+}
+
+function connect() {
+  resetInput();
+  for (const id of ['list', 'transfers', 'log']) $(id).replaceChildren();
+  dir = null; $('audio').srcObject = null; setPressed('sound', false);
+  const s = session = new ViewerSession({ server: serverUrl(params.server), id: params.id, name: params.name });
+  if (new URLSearchParams(location.search).has('relay')) s.relayOnly = true;
+  const mine = (fn) => (d) => { if (s === session) fn(d); };
+  s.on('state', mine(({ state, text }) => {
+    if (state === 'connected') { $('cover').hidden = true; stage.focus(); return; }
+    if (state === 'ended') {
+      $('bar').hidden = true; showPanel(null); openMenu(null);
+      if (document.fullscreenElement) document.exitFullscreen();
+      cover('Not connected', text, { go: 'Reconnect', cancel: native ? 'Close' : 'Back' });
+      onGo = connect; return;
+    }
+    cover(params.label || params.id, text, { cancel: 'Cancel' });
+  })).on('need-password', mine(askPassword)).on('welcome', mine(welcome)).on('message', mine(onMessage))
+    .on('clipboard', mine((text) => { lastClip = text; Promise.resolve(writeClip(text)).catch(() => notice('Click into the page to receive the remote clipboard.')); }))
+    .on('files', mine(onFileMessage));
+  cover(params.label || params.id, 'Contacting the server…', { cancel: 'Cancel' });
+}
+
+function welcome(m) {
+  const label = params.label && params.label !== params.id ? params.label : m.name;
+  $('bar').hidden = false; $('peer').textContent = label; document.title = `${label} - BeamDesk`;
+  native?.setTitle(label);
+  native?.connected({ label: m.name, password: $('remember').checked ? usedPassword : null });
+  params.password = usedPassword; $('password').value = '';
+  video.srcObject = session.videoStream; $('audio').srcObject = session.audioStream;
+  video.play().catch(() => {});
+  setAllowed(m.allowed); setDisplays(m.displays); setCursor(m.cursor);
+  if (m.inputError && !m.allowed.control) notice('You can watch, but this computer does not accept remote control.');
+  const q = localStorage.getItem('quality') || 'balanced';
+  $('quality').value = q; session.send({ t: 'quality', q });
+  const codec = localStorage.getItem('codec'); // no button for this: set it from the console to experiment
+  if (codec) session.send({ t: 'codec', c: codec });
+  lastClip = null; pushClipboard();
+}
+function setAllowed(a) {
+  allowed = a;
+  $('keys-button').hidden = !a.control; $('sound').hidden = !a.audio; $('files-toggle').hidden = !a.files;
+  if (!a.files && !$('files').hidden) showPanel(null);
+  applyCursor();
+}
+function setDisplays(list) {
+  $('display').hidden = list.length < 2;
+  const cur = $('display').value;
+  $('display').replaceChildren(...list.map((d, i) => el('option', { value: d.id, textContent: `${i + 1}: ${d.name} (${d.w}×${d.h})` })));
+  $('display').value = list.some((d) => d.id === cur) ? cur : (list.find((d) => d.primary) || list[0])?.id;
+}
+function onMessage(m) {
+  switch (m.t) {
+    case 'cursor': setCursor(m); break;
+    case 'pointer': showGhost(m); break;
+    case 'allowed': setAllowed(m.allowed); break;
+    case 'displays': setDisplays(m.displays); break;
+    case 'showing': $('display').value = m.id; break;
+    case 'notice': notice(m.text); break;
+    case 'audio-off': setPressed('sound', false); break;
+    case 'chat': addChat(m.text, false); showPanel('chat', false); break;
+  }
+}
+let noticeTimer;
+function notice(text) { $('notice').textContent = text; $('notice').hidden = false; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 6000); }
+
+// --- pointer ---
+// The remote pointer is left out of the video and drawn here by the local
+// system, so it follows the hand with no delay at all.
+let cursor = { css: 'default' };
+function setCursor(c) { cursor = c; applyCursor(); }
+function applyCursor() {
+  const safe = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(cursor.url || '');
+  stage.style.cursor = !allowed.control || $('view-only').checked ? 'default' : safe ? `url(${cursor.url}) ${cursor.hx | 0} ${cursor.hy | 0}, default` : /^[a-z-]+$/.test(cursor.css || '') ? cursor.css : 'default';
+  $('ghost').src = safe ? cursor.url : ARROW;
+}
+const ARROW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="22"><path d="M1 1v17l4.5-4 3 7 3-1.3-3-6.7h6z" fill="#111" stroke="#fff"/></svg>')}`;
+function showGhost({ x, y }) {
+  const g = $('ghost');
+  g.hidden = x < 0 || y < 0 || x > 1 || y > 1;
+  g.style.transform = `translate(${x * view.width - (cursor.hx || 1)}px, ${y * view.height - (cursor.hy || 1)}px)`;
+}
+const point = (e) => view.point(e.clientX, e.clientY);
+
+const MOVE_GAP = 4; // ms; up to 250 positions a second
+let moveAt = 0; let moveTimer = null; let moveNext = null;
+const down = new Set(); const keys = new Map();
+const canControl = () => session?.authed && session.connected && allowed.control && !$('view-only').checked;
+function sendMove() { clearTimeout(moveTimer); moveTimer = null; if (moveNext && canControl()) { session.move(...moveNext); moveAt = performance.now(); } moveNext = null; }
+stage.addEventListener('onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove', (e) => {
+  if (e.pointerType !== 'touch') view.follow(e.clientX, e.clientY);
+  if (!canControl() || e.pointerType === 'touch') return;
+  $('ghost').hidden = true;
+  moveNext = point(e);
+  const wait = MOVE_GAP - (performance.now() - moveAt);
+  if (wait <= 0) sendMove(); else moveTimer ??= setTimeout(sendMove, wait);
+});
+// A mouse is followed through mouse events, because pointer events do not report
+// a second button; touch and pen go through pointer events.
+function press(e) {
+  e.preventDefault(); stage.focus();
+  if (!canControl() || e.button > 4 || down.has(e.button)) return;
+  moveNext = null; down.add(e.button); session.button(e.button, 1, ...point(e));
+}
+function lift(e) { if (!down.delete(e.button)) return; moveNext = null; session?.button(e.button, 0, ...point(e)); }
+stage.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; if (e.isTrusted) stage.setPointerCapture(e.pointerId); if (e.pointerType !== 'mouse') press(e); });
+stage.addEventListener('pointerup', (e) => { if (e.pointerType === 'pen') lift(e); });
+stage.addEventListener('mousedown', press);
+window.addEventListener('mouseup', lift);
+stage.addEventListener('pointercancel', releaseAll);
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
+stage.addEventListener('auxclick', (e) => e.preventDefault());
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (!canControl()) return;
+  const k = [1, 100 / 3, 800][e.deltaMode];
+  session.wheel(e.deltaX * k, e.deltaY * k, ...point(e));
+}, { passive: false });
+
+// --- keyboard ---
+const LOCAL = {
+  KeyF: () => toggleFullscreen(), Digit0: () => setView('fit'), Digit1: () => setView(1),
+  Equal: () => zoomBy(1), NumpadAdd: () => zoomBy(1), Minus: () => zoomBy(-1), NumpadSubtract: () => zoomBy(-1),
+  KeyV: () => $('view-only').click(),
+};
+stage.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.altKey && LOCAL[e.code]) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { releaseAll(); LOCAL[e.code](); } return; }
+  e.preventDefault(); e.stopPropagation();
+  if (!canControl() || !e.code) return;
+  // Windows reports AltGr as Ctrl + Alt; only the AltGr part is real.
+  if (e.code === 'AltRight' && keys.has('ControlLeft') && e.timeStamp - keys.get('ControlLeft') < 3) { keys.delete('ControlLeft'); session.key('ControlLeft', 0); }
+  if (!keys.has(e.code)) keys.set(e.code, e.timeStamp);
+  session.key(e.code, 1);
+});
+stage.addEventListener('keyup', (e) => {
+  e.preventDefault();
+  if (keys.delete(e.code)) session?.key(e.code, 0);
+  // macOS never reports keys released while Command is held.
+  if (isMac && e.code.startsWith('Meta')) releaseAll();
+});
+function releaseAll() { if (keys.size || down.size) session?.send({ t: 'release' }); resetInput(); }
+function resetInput() { keys.clear(); down.clear(); moveNext = null; }
+stage.addEventListener('blur', releaseAll);
+window.addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+const COMBOS = {
+  'Ctrl+Alt+Del': 'ControlLeft AltLeft Delete', 'Ctrl+Shift+Esc': 'ControlLeft ShiftLeft Escape', 'Alt+Tab': 'AltLeft Tab', 'Alt+F4': 'AltLeft F4',
+  'Super / Win': 'MetaLeft', 'Win+D desktop': 'MetaLeft KeyD', 'Win+L lock': 'MetaLeft KeyL', 'Win+R run': 'MetaLeft KeyR', 'Win+E files': 'MetaLeft KeyE', 'Win+Tab': 'MetaLeft Tab',
+  'Win+← snap': 'MetaLeft ArrowLeft', 'Win+→ snap': 'MetaLeft ArrowRight', 'Win+↑ maximise': 'MetaLeft ArrowUp', 'Win+↓ restore': 'MetaLeft ArrowDown',
+  'Print Screen': 'PrintScreen', 'Alt+Print Screen': 'AltLeft PrintScreen', 'Ctrl+Alt+T terminal': 'ControlLeft AltLeft KeyT', 'Alt+F2 command': 'AltLeft F2', 'Ctrl+Esc': 'ControlLeft Escape', 'Esc': 'Escape',
+  'Copy': 'ControlLeft KeyC', 'Paste': 'ControlLeft KeyV', 'Cut': 'ControlLeft KeyX', 'Select all': 'ControlLeft KeyA', 'Undo': 'ControlLeft KeyZ', 'Redo': 'ControlLeft ShiftLeft KeyZ', 'Find': 'ControlLeft KeyF', 'Save': 'ControlLeft KeyS',
+  'Menu key': 'ContextMenu', 'Caps Lock': 'CapsLock', 'Num Lock': 'NumLock', 'Insert': 'Insert',
+};
+function pressCombo(codes) {
+  if (!canControl()) return;
+  for (const c of codes) session.key(c, 1);
+  setTimeout(() => { for (const c of [...codes].reverse()) session.key(c, 0); }, 40); // some programs miss instant taps
+}
+const comboButton = (label, codes) => el('button', { textContent: label, onclick: () => { openMenu(null); pressCombo(codes.split(' ')); stage.focus(); } });
+$('combos').append(...Object.entries(COMBOS).map(([l, c]) => comboButton(l, c)));
+$('fkeys').append(...Array.from({ length: 12 }, (_, i) => comboButton(`F${i + 1}`, `F${i + 1}`)));
+$('type-clipboard').onclick = async () => {
+  openMenu(null); stage.focus();
+  const text = await Promise.resolve(readClip()).catch(() => '');
+  if (!text) { notice('Your clipboard has no text, or the browser did not allow reading it.'); return; }
+  if (canControl()) session.send({ t: 'text', s: text.slice(0, 5000) });
+};
+
+// --- view ---
+function setView(mode) {
+  view.set(mode);
+  localStorage.setItem('view', String(mode));
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-checked', String(b.dataset.view === String(mode)));
+}
+const zoomBy = (d) => setView(view.step(d));
+view.onchange = () => { $('zoom').textContent = `${Math.round(view.scale * 100)}%`; };
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { setView(Number(b.dataset.view) || b.dataset.view); stage.focus(); };
+$('zoom-in').onclick = () => zoomBy(1); $('zoom-out').onclick = () => zoomBy(-1);
+{ const v = localStorage.getItem('view') || 'fit'; setView(Number(v) || v); }
+$('smooth').onchange = (e) => { video.style.imageRendering = e.target.checked ? 'auto' : 'pixelated'; };
+$('view-only').onchange = () => { releaseAll(); applyCursor(); if ($('view-only').checked) notice('View only: your mouse and keyboard are not sent. Ctrl+Alt+V turns this off.'); };
+$('screenshot').onclick = async () => {
+  const c = new OffscreenCanvas(video.videoWidth, video.videoHeight); c.getContext('2d').drawImage(video, 0, 0);
+  const blob = await c.convertToBlob({ type: 'image/png' });
+  const sink = await openSink(`BeamDesk ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`);
+  await sink.write(new Uint8Array(await blob.arrayBuffer())); await sink.close(true);
+  notice('Screenshot saved to Downloads.');
+};
+// Plain menus instead of the popover API, which older phones do not have.
+function openMenu(id) {
+  for (const b of document.querySelectorAll('[data-menu]')) {
+    const m = $(b.dataset.menu); const on = b.dataset.menu === id;
+    m.hidden = !on; b.setAttribute('aria-expanded', String(on));
+    if (!on) continue;
+    const r = b.getBoundingClientRect();
+    m.style.top = `${r.bottom + 6}px`; m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+  }
+}
+for (const b of document.querySelectorAll('[data-menu]')) b.onclick = () => openMenu($(b.dataset.menu).hidden ? b.dataset.menu : null);
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu, [data-menu]')) openMenu(null); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.closest('.menu, [data-menu]')) { openMenu(null); stage.focus(); } });
+
+// --- touch ---
+setupTouch({
+  stage, view, canControl, softkeys: $('softkeys'), softInput: $('soft-input'), keyboardButton: $('keyboard'),
+  move: (x, y) => { session.move(x, y); showGhost({ x, y }); }, button: (b, d, x, y) => session.button(b, d, x, y), wheel: (dx, dy, x, y) => session.wheel(dx, dy, x, y),
+  key: (c, d) => session.key(c, d), text: (s) => session.send({ t: 'text', s }), setView,
+});
+
+// --- clipboard ---
+let lastClip = null;
+async function pushClipboard() {
+  if (!session?.authed || !allowed.clipboard || !document.hasFocus()) return;
+  const text = await Promise.resolve(readClip()).catch(() => '');
+  if (text && text !== lastClip) { lastClip = text; session.clipboard(text); }
+}
+window.addEventListener('focus', pushClipboard);
+if (native || android) setInterval(pushClipboard, native ? 500 : 1500);
+
+// --- toolbar ---
+const setPressed = (id, v) => $(id).setAttribute('aria-pressed', String(v));
+const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
+$('disconnect').onclick = () => { session.close(); if (native) native.close(); else { $('bar').hidden = true; showPanel(null); askId(); } };
+$('display').onchange = (e) => { session.send({ t: 'display', id: e.target.value }); stage.focus(); };
+$('quality').onchange = (e) => { localStorage.setItem('quality', e.target.value); session.send({ t: 'quality', q: e.target.value }); stage.focus(); };
+$('sound').onclick = () => { const on = !pressed('sound'); setPressed('sound', on); session.send({ t: 'audio', on }); $('audio').play().catch(() => {}); stage.focus(); };
+async function toggleFullscreen() {
+  if (document.fullscreenElement) { navigator.keyboard?.unlock?.(); await document.exitFullscreen(); return; }
+  await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+  // Alt+Tab, the Windows key and Escape then go to the remote computer too.
+  await navigator.keyboard?.lock?.().catch(() => {});
+  stage.focus();
+}
+$('fullscreen').onclick = toggleFullscreen;
+document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
+document.addEventListener('mousemove', (e) => { if (document.fullscreenElement) $('bar').classList.toggle('show', e.clientY < ($('bar').classList.contains('show') ? 60 : 3)); });
+function showPanel(which, focus = true) {
+  for (const p of ['files', 'chat']) { $(p).hidden = p !== which; setPressed(`${p}-toggle`, p === which); }
+  if (which === 'files' && !dir) browse(null);
+  if (which === 'chat' && focus) $('chat-text').focus();
+}
+for (const p of ['files', 'chat']) $(`${p}-toggle`).onclick = () => showPanel($(p).hidden ? p : null);
+
+$('stats-toggle').onclick = () => { $('stats').hidden = !$('stats').hidden; setPressed('stats-toggle', !$('stats').hidden); stage.focus(); };
+setInterval(async () => {
+  if (!session?.authed || session.closed) return;
+  const s = await session.stats().catch(() => null);
+  if (!s) return;
+  const ms = (v) => (v == null ? '–' : `${v < 10 ? v.toFixed(1) : Math.round(v)} ms`);
+  $('ping').textContent = s.rtt == null ? '–' : `${Math.max(1, Math.round(s.rtt))} ms`;
+  if ($('stats').hidden) return;
+  const rows = { Path: s.path === 'relay' ? 'via relay' : s.path || '–', 'Round trip': ms(s.rtt), 'Receive + decode': ms(s.processing), Decode: ms(s.decode), 'Frame rate': `${Math.round(s.fps || 0)} fps`, Bitrate: `${(s.mbps || 0).toFixed(1)} Mbit/s`, Picture: s.width ? `${s.width}×${s.height}` : '–', Codec: s.codec || '–', 'Packets lost': s.lost ?? '–' };
+  $('stats').replaceChildren(...Object.entries(rows).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
+}, 1000);
+
+// --- chat ---
+function addChat(text, me) { $('log').append(el('p', { className: me ? 'me' : '', textContent: text })); $('log').scrollTop = $('log').scrollHeight; }
+$('chat-form').onsubmit = (e) => { e.preventDefault(); const t = $('chat-text').value.trim(); if (t) { session.send({ t: 'chat', text: t }); addChat(t, true); } $('chat-text').value = ''; };
+
+// --- files ---
+const size = (n) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++; } return `${i && n < 100 ? n.toFixed(1) : Math.round(n)} ${u[i]}`; };
+async function browse(path) {
+  try {
+    const r = await session.files.request({ op: 'list', path });
+    dir = r.path;
+    $('path').textContent = r.path; $('path').title = r.path;
+    $('up').disabled = !r.parent; $('up').onclick = () => browse(r.parent);
+    $('list').replaceChildren(...r.entries.map((f) => {
+      const b = el('button', { title: f.dir ? f.name : `Download ${f.name}` }, el('span', { className: `grow ellipsis${f.dir ? ' dir' : ''}`, textContent: f.dir ? `${f.name}/` : f.name }), el('span', { className: 'size', textContent: f.dir ? '' : size(f.size) }));
+      b.onclick = () => (f.dir ? browse(f.path) : download({ path: f.path }, f.name));
+      return el('li', {}, b);
+    }));
+    if (!r.entries.length) $('list').append(el('li', { className: 'soft small', textContent: 'This folder is empty.' }));
+  } catch (e) { notice(e.message); }
+}
+$('reload').onclick = () => browse(dir);
+
+function transferRow(name, verb) {
+  const bar = el('progress', { value: 0, max: 1 }); const info = el('span', { className: 'soft', textContent: verb });
+  const cancel = el('button', { className: 'quiet', textContent: 'Cancel' });
+  const root = el('div', { className: 'transfer' }, el('div', { className: 'row' }, el('span', { className: 'grow ellipsis', textContent: name, title: name }), cancel), bar, info);
+  $('transfers').prepend(root);
+  let t0 = performance.now(); let n0 = 0;
+  return {
+    cancel,
+    progress(n, total) {
+      bar.value = total ? n / total : 1;
+      const t = performance.now();
+      if (t - t0 > 500) { info.textContent = `${size(n)} of ${size(total)}, ${size(((n - n0) * 1000) / (t - t0))}/s`; t0 = t; n0 = n; }
+    },
+    done(text, bad) { bar.remove(); info.textContent = text; info.className = bad ? 'bad' : 'soft'; cancel.textContent = 'Hide'; cancel.onclick = () => root.remove(); },
+  };
+}
+async function openSink(name) {
+  if (native) { const f = await native.downloads.open(name); return { write: (d) => native.downloads.write(f.h, d), close: (ok) => native.downloads.close(f.h, ok) }; }
+  if (android) {
+    const id = android.open(name);
+    if (!id) throw new Error('The phone did not allow saving to Downloads');
+    const check = (ok) => { if (!ok) throw new Error('Saving the file failed'); };
+    return {
+      write: async (d) => { let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode(...d.subarray(i, i + 8192)); check(android.write(id, btoa(s))); },
+      close: async (ok) => check(android.close(id, ok)),
+    };
+  }
+  const parts = [];
+  return {
+    write: async (d) => { parts.push(d); },
+    close: async (ok) => {
+      if (!ok) return;
+      const url = URL.createObjectURL(new Blob(parts));
+      el('a', { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    },
+  };
+}
+async function download(what, name) {
+  showPanel('files');
+  const row = transferRow(name, 'Starting…'); const link = session.files; const rid = link.id();
+  row.cancel.onclick = () => link.cancel(rid);
+  try {
+    const sink = await openSink(name);
+    // Data can follow the reply immediately, so be ready for it beforehand.
+    const arrived = link.receive(rid, Infinity, sink, (n, total) => row.progress(n, total));
+    arrived.catch(() => {});
+    const meta = await link.request({ op: 'get', ...what }, rid).catch((e) => { link.finish(rid, e); throw e; });
+    const t = link.in.get(rid); if (t) t.size = meta.size;
+    await arrived;
+    row.done(`Saved to Downloads (${size(meta.size)})`);
+  } catch (e) { row.done(e.message, true); }
+}
+async function upload(file) {
+  const row = transferRow(file.name, 'Starting…'); const link = session.files; const rid = link.id();
+  row.cancel.onclick = () => link.cancel(rid);
+  try {
+    await link.request({ op: 'put', dir, name: file.name, size: file.size }, rid);
+    const saved = new Promise((resolve, reject) => link.pending.set(rid, { resolve, reject }));
+    saved.catch(() => {});
+    await link.stream(rid, { size: file.size, read: async (o, n) => new Uint8Array(await file.slice(o, o + n).arrayBuffer()) }, row.progress);
+    const r = await saved;
+    row.done(`Saved as ${r.path}`);
+    browse(dir);
+  } catch (e) { row.done(e.message, true); }
+}
+async function uploadAll(files) { showPanel('files'); if (!dir) await browse(null); for (const f of files) await upload(f); }
+function onFileMessage(m) {
+  if (m.op === 'saved') { const p = session.files.pending.get(m.rid); session.files.pending.delete(m.rid); p?.resolve(m); return; }
+  if (m.op === 'offer') {
+    $('files').hidden = false; $('chat').hidden = true; setPressed('files-toggle', true); setPressed('chat-toggle', false);
+    const yes = el('button', { className: 'primary', textContent: 'Accept' }); const no = el('button', { textContent: 'Decline' });
+    const root = el('div', { className: 'transfer' }, el('p', { textContent: `The other side wants to send you ${m.name} (${size(m.size)}).` }), el('div', { className: 'row' }, yes, no));
+    yes.onclick = () => { root.remove(); download({ offer: m.offer }, m.name); };
+    no.onclick = () => { root.remove(); session.files.send({ op: 'decline', offer: m.offer }); };
+    $('transfers').prepend(root);
+  }
+}
+$('upload').onclick = () => $('upload-input').click();
+$('upload-input').onchange = (e) => { uploadAll([...e.target.files]); e.target.value = ''; };
+let dragDepth = 0;
+const dragging = (e) => e.dataTransfer?.types.includes('Files') && session?.authed && allowed.files;
+window.addEventListener('dragenter', (e) => { if (dragging(e)) { dragDepth++; $('drop').hidden = false; } });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('drop').hidden = true; if (dragging(e)) uploadAll([...e.dataTransfer.files]); });
+
+window.addEventListener('pagehide', () => session?.close());
+// The website links here with the ID after the #.
+const linked = native ? '' : location.hash.replace(/\D/g, '');
+if (linked.length === 9) params = { ...params, id: linked, label: linked };
+if (params.id) connect(); else askId();

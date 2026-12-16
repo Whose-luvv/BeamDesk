@@ -1,0 +1,15 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+const on = (name) => (fn) => { ipcRenderer.on(name, (e, ...a) => fn(...a)); };
+const call = (name) => (...a) => ipcRenderer.invoke(name, ...a);
+contextBridge.exposeInMainWorld('native', {
+  getConfig: call('config:get'), setConfig: call('config:set'), onConfig: on('config'),
+  forgetDevice: call('device:forget'), renameDevice: call('device:rename'), openViewer: call('viewer:open'),
+  displays: call('displays'), onDisplays: on('displays'), selectCapture: call('capture:select'), nativeCapture: call('capture:native'), prepareAudio: call('audio:prepare'),
+  readClipboard: call('clipboard:read'), writeClipboard: call('clipboard:write'),
+  attention: call('attention'), notify: (t, b) => ipcRenderer.send('notify', t, b),
+  setActive: (v) => ipcRenderer.send('host:active', v), input: (...a) => ipcRenderer.send('input', ...a),
+  onCursor: on('cursor'), onEndAll: on('end-all'), onWake: on('wake'),
+  files: Object.fromEntries(['list', 'openRead', 'read', 'openWrite', 'write', 'close'].map((n) => [n, call(`files:${n}`)])),
+});

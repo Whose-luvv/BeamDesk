@@ -1,0 +1,16 @@
+body { max-width: 860px; margin: 0 auto; padding: 0 24px 64px; font-size: 16px; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; } .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); text-decoration: none; }
+nav { display: flex; gap: 20px; } a { color: var(--accent); }
+h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.1; letter-spacing: -.025em; text-wrap: balance; } h2 { font-size: 24px; margin-bottom: 6px; } h3 { font-size: 16px; margin: 24px 0 4px; }
+.hero { padding: 56px 0 40px; } .hero > p { font-size: 19px; margin: 14px 0 26px; max-width: 34em; color: var(--soft); }
+#go { max-width: 440px; } #go label { font-size: 14px; color: var(--soft); } #rid { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--card); } #go button { padding: 12px 22px; }
+section { padding: 28px 0; } .tabs { display: flex; gap: 4px; margin-top: 18px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { border: 0; background: none; border-radius: 0; padding: 10px 14px; color: var(--soft); border-bottom: 3px solid transparent; } .tabs [aria-selected=true] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+[role=tabpanel] { background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 14px 14px; padding: 22px; } [role=tabpanel] p { margin: 10px 0; }
+.get { display: inline-block; background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 12px 20px; border-radius: 9px; text-decoration: none; } .get:not([href]) { background: var(--line); color: var(--soft); }
+.get small { font-weight: 400; margin-left: 8px; }
+pre { position: relative; margin: 8px 0 14px; background: #17201c; color: #e8ece9; border-radius: 9px; padding: 14px 78px 14px 16px; overflow-x: auto; font: 14px/1.6 ui-monospace, "Ubuntu Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre button { position: absolute; top: 8px; right: 8px; background: #2c3833; border-color: #43534c; color: #e8ece9; padding: 4px 10px; font: 13px system-ui; }
+ol { padding-left: 22px; } li { margin: 8px 0; } summary { cursor: pointer; color: var(--accent); margin-top: 8px; }
+#after { border-left: 3px solid var(--accent); padding-left: 14px; margin: 14px 0; }
+@media (max-width: 560px) { header { gap: 16px; } nav { gap: 14px; font-size: 14px; white-space: nowrap; } .hero { padding-top: 28px; } }

@@ -1,0 +1,50 @@
+const $ = (id) => document.getElementById(id);
+const groups = (d) => d.replace(/(\d{3})(?=\d)/g, '$1 ');
+
+$('rid').oninput = (e) => { e.target.value = groups(e.target.value.replace(/\D/g, '').slice(0, 9)); $('err').textContent = ''; };
+$('go').onsubmit = (e) => { e.preventDefault(); const id = $('rid').value.replace(/\D/g, ''); if (id.length === 9) location.href = `/viewer.html#${id}`; else $('err').textContent = 'An ID has 9 digits.'; };
+
+// --- tabs ---
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function select(tab, focus) {
+  for (const t of tabs) { const on = t === tab; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on; }
+  if (focus) tab.focus();
+}
+tabs.forEach((t, i) => { t.onclick = () => select(t); t.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) select(tabs[(i + d + tabs.length) % tabs.length], true); }; });
+const ua = navigator.userAgent;
+const touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+select($(/iPhone|iPad/.test(ua) || touchMac ? 'tab-iphone' : /Android/.test(ua) ? 'tab-android' : /Windows/.test(ua) ? 'tab-windows' : 'tab-ubuntu'));
+
+// --- downloads and commands ---
+const files = await fetch('/downloads.json').then((r) => r.json()).catch(() => ({}));
+for (const a of document.querySelectorAll('.get')) {
+  const f = files[a.dataset.kind];
+  if (!f) { a.textContent = 'Not available on this server yet'; continue; }
+  a.href = `/downloads/${f.name}`;
+  const size = document.createElement('small'); size.textContent = `${Math.max(0.1, f.size / 1e6).toFixed(f.size < 1e7 ? 1 : 0)} MB`; a.append(size);
+}
+const server = location.port || location.protocol === 'http:' ? location.origin : location.host;
+const deb = files.ubuntu?.name || 'beamdesk_1.0.0_amd64.deb';
+const get = `wget -O /tmp/${deb} ${location.origin}/downloads/${deb}`;
+const install = `sudo apt install -y /tmp/${deb}`;
+const start = `(setsid beamdesk --server=${server} >/dev/null 2>&1 &)`;
+const commands = {
+  all: `${get}\n${install}\n${start}`,
+  installed: `cp "$(xdg-user-dir DOWNLOAD)/${deb}" /tmp/\n${install}\n${start}`,
+  get, install, start,
+  check: files.ubuntu ? `echo "${files.ubuntu.sha256}  /tmp/${deb}" | sha256sum -c` : '',
+  status: 'systemctl --user status beamdesk', remove: 'sudo apt remove beamdesk', address: server,
+};
+for (const pre of document.querySelectorAll('[data-cmd]')) {
+  const text = commands[pre.dataset.cmd];
+  const code = document.createElement('code'); code.textContent = text;
+  const b = document.createElement('button'); b.textContent = 'Copy';
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); } catch { // plain http pages may not use the clipboard API
+      const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy');
+    }
+    b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+  };
+  pre.append(code, b);
+}
+document.querySelector('[data-kind=ubuntu]').addEventListener('click', (e) => { if (e.currentTarget.href) $('after').hidden = false; });

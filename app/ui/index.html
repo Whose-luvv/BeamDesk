@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'">
+<title>BeamDesk</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/home.css">
+<script type="module" src="/home.js"></script>
+</head>
+<body>
+<header class="row">
+  <h1>BeamDesk</h1>
+  <p id="status" class="row small soft grow" role="status"><i></i><span></span></p>
+  <button id="open-settings" class="quiet">Settings</button>
+</header>
+
+<section id="setup" class="banner" hidden>
+  <div class="grow">
+    <h2>Choose a connection server</h2>
+    <p class="small soft">Devices find each other through a server you control. Every device has to use the same one.</p>
+  </div>
+  <button id="setup-host">Run it on this computer</button>
+  <button id="setup-enter" class="primary">Enter an address</button>
+</section>
+<p id="input-warning" class="banner small" hidden></p>
+<div id="sessions"></div>
+
+<main>
+  <section class="card">
+    <h2>This computer</h2>
+    <p class="small soft">Give these to someone who should connect to you.</p>
+    <span class="small soft">Your ID</span>
+    <div class="row"><output id="my-id" class="code grow">—</output><button id="copy-id" class="quiet">Copy</button></div>
+    <span class="small soft">One-time password</span>
+    <div class="row"><output id="my-password" class="code grow">—</output><button id="new-password" class="quiet">New</button><button id="copy-password" class="quiet">Copy</button></div>
+    <p id="unattended" class="small soft"></p>
+  </section>
+  <section class="card">
+    <h2>Connect to another computer</h2>
+    <p class="small soft">Enter the ID shown on the other computer.</p>
+    <form id="connect">
+      <label class="small soft" for="remote-id">Remote ID</label>
+      <input id="remote-id" class="code" inputmode="numeric" autocomplete="off" placeholder="000 000 000" maxlength="14">
+      <p id="connect-error" class="small bad" role="alert"></p>
+      <button class="primary">Connect</button>
+    </form>
+  </section>
+  <section id="recent" class="card wide" hidden>
+    <h2>Recent computers</h2>
+    <ul id="devices"></ul>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog">
+    <div class="row"><h2 class="grow">Settings</h2><button class="quiet" value="close">Close</button></div>
+    <fieldset>
+      <legend>Connection server</legend>
+      <label for="s-server" class="small soft">Server address</label>
+      <input id="s-server" autocomplete="off" spellcheck="false" placeholder="192.168.1.10:8420 or desk.example.com">
+      <label class="check"><input type="checkbox" id="s-embedded"><span>Run the server on this computer<small id="embedded-info"></small></span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Unattended access</legend>
+      <label for="s-password" class="small soft">Permanent password, at least 10 characters</label>
+      <div class="row"><input id="s-password" type="password" autocomplete="new-password"><button type="button" id="s-password-save">Set</button><button type="button" id="s-password-clear" class="danger">Remove</button></div>
+      <p id="s-password-info" class="small soft"></p>
+      <label class="check"><input type="checkbox" id="s-startAtLogin"><span>Always reachable<small>Starts by itself in the background when this computer logs in. Closing the window does not stop it.</small></span></label>
+      <label class="check"><input type="checkbox" id="s-askBeforeConnect"><span>Ask me before each connection<small>Turn this off if nobody sits at this computer.</small></span></label>
+    </fieldset>
+    <fieldset>
+      <legend>People connected to this computer may</legend>
+      <label class="check"><input type="checkbox" id="s-allowControl"><span>Use the mouse and keyboard</span></label>
+      <label class="check"><input type="checkbox" id="s-allowClipboard"><span>Share the clipboard</span></label>
+      <label class="check"><input type="checkbox" id="s-allowFiles"><span>Browse and transfer files</span></label>
+      <label class="check"><input type="checkbox" id="s-allowAudio"><span>Hear its sound</span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Name of this computer</legend>
+      <input id="s-name" maxlength="60" aria-label="Name of this computer">
+    </fieldset>
+  </form>
+</dialog>
+
+<dialog id="approve">
+  <h2>Incoming connection</h2>
+  <p style="margin:10px 0 20px"><b id="approve-name"></b> wants to connect to this computer.</p>
+  <div class="row" style="justify-content:flex-end"><button id="approve-no">Decline</button><button id="approve-yes" class="primary">Allow</button></div>
+</dialog>
+</body>
+</html>

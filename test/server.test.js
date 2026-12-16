@@ -1,0 +1,44 @@
+'use strict';
+const test = require('node:test'); const assert = require('node:assert'); const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const { WebSocket } = require('ws');
+const { startServer, releaseFiles } = require('../server');
+
+async function client(port) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`); const inbox = []; const waiting = [];
+  ws.on('message', (d) => { const m = JSON.parse(d); const i = waiting.findIndex((w) => w.t === m.t); if (i >= 0) waiting.splice(i, 1)[0].r(m); else inbox.push(m); });
+  await new Promise((r) => ws.on('open', r));
+  return { ws, send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)), next: (t) => { const i = inbox.findIndex((m) => m.t === t); return i >= 0 ? Promise.resolve(inbox.splice(i, 1)[0]) : new Promise((r, j) => { waiting.push({ t, r }); setTimeout(() => j(new Error(`no ${t}`)), 2000).unref(); }); } };
+}
+const token = (c) => c.repeat(64);
+async function setup(t, o) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bds-')); const s = await startServer({ port: 0, dataFile: path.join(dir, 'd.json'), downloadsDir: dir, ...o }); t.after(async () => { await s.close(); fs.rmSync(dir, { recursive: true }); }); return { ...s, dir }; }
+
+test('an ID belongs to its token', async (t) => {
+  const s = await setup(t); const a = await client(s.port); a.send({ t: 'register', token: token('a') }); const { id } = await a.next('registered'); assert.match(id, /^\d{9}$/);
+  const thief = await client(s.port); thief.send({ t: 'register', id, token: token('b') }); assert.notEqual((await thief.next('registered')).id, id);
+  const again = await client(s.port); again.send({ t: 'register', id, token: token('a') }); assert.equal((await again.next('registered')).id, id); await a.next('replaced');
+});
+test('signals reach only the two sides; resume needs the key; strangers are ignored', async (t) => {
+  const s = await setup(t, { turnUrls: 'turn:x:3478', turnSecret: 's' }); const h = await client(s.port); h.send({ t: 'register', token: token('a') }); const { id } = await h.next('registered');
+  const v = await client(s.port); v.send({ t: 'connect', to: id }); const ses = await v.next('session'); await h.next('incoming'); assert.ok(ses.ice.find((i) => i.credential && /^\d+:/.test(i.username)));
+  v.send({ t: 'signal', sid: ses.sid, data: 1 }); assert.equal((await h.next('signal')).data, 1); h.send({ t: 'signal', sid: ses.sid, data: 2 }); assert.equal((await v.next('signal')).data, 2);
+  const x = await client(s.port); x.send({ t: 'signal', sid: ses.sid, data: 'evil' }); x.send({ t: 'end', sid: ses.sid }); x.send({ t: 'resume', sid: ses.sid, key: 'guess' }); assert.equal((await x.next('error')).code, 'no-session');
+  v.ws.terminate(); const v2 = await client(s.port); v2.send({ t: 'resume', sid: ses.sid, key: ses.key }); await v2.next('resumed'); v2.send({ t: 'signal', sid: ses.sid, data: 3 }); assert.equal((await h.next('signal')).data, 3);
+  v2.send({ t: 'end', sid: ses.sid }); assert.equal((await h.next('ended')).reason, 'closed');
+});
+test('offline IDs, junk and floods', async (t) => {
+  const s = await setup(t); const c = await client(s.port); c.send({ t: 'connect', to: '123456789' }); assert.equal((await c.next('error')).code, 'offline');
+  for (const junk of ['{', '[]', 'null', '{"t":"__proto__"}', '{"t":"toString"}']) { c.send(junk); assert.equal((await c.next('error')).code, 'bad-request'); }
+  for (let i = 0; i < 30; i++) c.send({ t: 'connect', to: '1' }); let code; do code = (await c.next('error')).code; while (code === 'offline'); assert.equal(code, 'rate-limited');
+});
+test('website and downloads, and nothing else', async (t) => {
+  const s = await setup(t); fs.writeFileSync(path.join(s.dir, 'beamdesk_1_amd64.deb'), 'deb!'); const get = (p) => fetch(`http://127.0.0.1:${s.port}${p}`);
+  for (const p of ['/', '/viewer.html', '/vendor/noble/scrypt.js', '/icon.png', '/site/site.js', '/manifest.webmanifest']) assert.equal((await get(p)).status, 200, p);
+  const list = await (await get('/downloads.json')).json(); assert.equal(list.ubuntu.name, 'beamdesk_1_amd64.deb'); assert.equal(await (await get('/downloads/beamdesk_1_amd64.deb')).text(), 'deb!');
+  fs.writeFileSync(path.join(s.dir, 'b.exe'), 'version https://git-lfs.github.com/spec/v1\n'); assert.equal((await (await get('/downloads.json')).json()).windows, undefined);
+  for (const p of ['/downloads/d.json', '/downloads/..%2fd.json', '/..%2f..%2fpackage.json', '/%2e%2e/main.js', '/main.js', '/config.js', '/site/..%2findex.js']) assert.equal((await get(p)).status, 404, p);
+});
+test('installers of a GitHub release, fixed relay login, client address header', async (t) => {
+  const f = releaseFiles({ assets: [{ name: 'b_1.exe', size: 5, updated_at: '2026-01-01T00:00:00Z', digest: 'sha256:' + 'a'.repeat(64), browser_download_url: 'https://x/b_1.exe', url: 'https://api/x' }, { name: 'notes.txt' }, { name: 'bad name.deb' }] });
+  assert.deepEqual(Object.keys(f), ['windows']); assert.equal(f.windows.sha256, 'a'.repeat(64));
+  const s = await setup(t, { turnUrls: 'turn:x', turnUsername: 'u', turnPassword: 'p' }); const h = await client(s.port); h.send({ t: 'register', token: token('a') }); const { id } = await h.next('registered');
+  h.send({ t: 'ping' }); const v = await client(s.port); v.send({ t: 'connect', to: id }); const i = (await v.next('session')).ice.at(-1); assert.deepEqual([i.username, i.credential], ['u', 'p']);
+});

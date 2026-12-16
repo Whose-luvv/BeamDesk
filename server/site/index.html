@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeamDesk: free remote desktop, no sign-in</title>
+<meta name="description" content="See and control your computers from anywhere with an ID and a password. Free, no account.">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/site/site.css">
+<script type="module" src="/site/site.js"></script>
+</head>
+<body>
+<header><a href="/" class="brand"><img src="/icon.png" alt="" width="28" height="28">BeamDesk</a><nav><a href="#download">Download</a><a href="/viewer.html">Connect in browser</a></nav></header>
+<main>
+  <section class="hero">
+    <h1>Your computer, from anywhere</h1>
+    <p>Type an ID and a password to see and control another computer. Free, with no account and no sign-in.</p>
+    <form id="go"><label for="rid">Remote ID</label><div class="row"><input id="rid" inputmode="numeric" autocomplete="off" placeholder="000 000 000" maxlength="11"><button class="primary">Connect</button></div><p id="err" class="bad small" role="alert"></p></form>
+  </section>
+
+  <section id="download">
+    <h2>Download</h2>
+    <p class="soft">Install it on the computer you want to reach, and on any device you want to connect from.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-ubuntu" aria-controls="p-ubuntu">Ubuntu / Debian</button>
+      <button role="tab" id="tab-windows" aria-controls="p-windows">Windows</button>
+      <button role="tab" id="tab-android" aria-controls="p-android">Android</button>
+      <button role="tab" id="tab-iphone" aria-controls="p-iphone">iPhone / iPad</button>
+    </div>
+
+    <div id="p-ubuntu" role="tabpanel" aria-labelledby="tab-ubuntu">
+      <p><a class="get" data-kind="ubuntu">Download the .deb package</a></p>
+      <div id="after" hidden><p><b>Your download has started.</b> When it is finished, open a terminal (Ctrl+Alt+T) and run:</p><pre data-cmd="installed"></pre></div>
+      <h3>Or do everything in the terminal</h3>
+      <p>Copy these lines, paste them into a terminal and press Enter. It asks for your computer's password once.</p>
+      <pre data-cmd="all"></pre>
+      <details><summary>What each command does, checking the file, and uninstalling</summary>
+        <p>Download the package to your Downloads folder:</p><pre data-cmd="get"></pre>
+        <p>Check that it arrived unchanged. It must print “OK”:</p><pre data-cmd="check"></pre>
+        <p>Install it together with what it needs:</p><pre data-cmd="install"></pre>
+        <p>Start it, connected to this server:</p><pre data-cmd="start"></pre>
+        <p>See whether it is running in the background:</p><pre data-cmd="status"></pre>
+        <p>Remove it again:</p><pre data-cmd="remove"></pre>
+      </details>
+    </div>
+
+    <div id="p-windows" role="tabpanel" aria-labelledby="tab-windows" hidden>
+      <p><a class="get" data-kind="windows">Download for Windows</a></p>
+      <ol><li>Open the downloaded file. No commands are needed.</li><li>If Windows shows “Windows protected your PC”, choose <b>More info</b>, then <b>Run anyway</b>. It appears because the installer is not signed with a paid certificate.</li><li>In BeamDesk choose <b>Enter an address</b> and paste this server address:</li></ol><pre data-cmd="address"></pre>
+    </div>
+
+    <div id="p-android" role="tabpanel" aria-labelledby="tab-android" hidden>
+      <p><a class="get" data-kind="android">Download for Android</a></p>
+      <ol><li>Open the downloaded file and allow your browser to install apps when Android asks.</li><li>Open BeamDesk and enter this server address:</li></ol><pre data-cmd="address"></pre>
+      <p class="soft">The phone app controls your computers. It does not share the phone's own screen.</p>
+    </div>
+
+    <div id="p-iphone" role="tabpanel" aria-labelledby="tab-iphone" hidden>
+      <p>On iPhone and iPad, BeamDesk installs from Safari instead of the App Store.</p>
+      <ol><li>Open this page in <b>Safari</b> on your iPhone and go to <a href="/viewer.html">the BeamDesk app</a>.</li><li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</li><li>Start BeamDesk from its new icon.</li></ol>
+      <p class="soft">It controls your computers. It does not share the phone's own screen.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Set it up once, reach it any time</h2>
+    <ol class="steps">
+      <li><b>Install it</b> on the computer you want to reach. It shows an ID and a one-time password.</li>
+      <li><b>Set a permanent password</b> in Settings if you want to connect when nobody is there.</li>
+      <li><b>Connect</b> from any other device with the ID and password. BeamDesk runs in the background, so nobody has to open it.</li>
+    </ol>
+    <p class="soft">The computer has to be switched on, logged in and online.</p>
+  </section>
+</main>
+</body>
+</html>
