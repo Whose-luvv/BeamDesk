@@ -55,11 +55,13 @@ ol { padding-left: 22px; } li { margin: 8px 0; } summary { cursor: pointer; font
 
 /* Share page */
 .share section { padding-block: 56px; }
-.share #idle { max-width: 760px; } .share #idle > * { animation: rise .6s var(--ease) backwards; } .share #idle > :nth-child(2) { animation-delay: .06s; } .share #idle > :nth-child(3) { animation-delay: .12s; } .share #idle > :nth-child(5) { animation-delay: .18s; }
-.share .lead { font-size: 20px; line-height: 1.4; margin: 20px 0 30px; color: var(--soft); }
+.share #idle { display: flex; flex-direction: column; align-items: center; text-align: center; padding-block: clamp(56px, 10vh, 110px) 72px; }
+.share #idle h1 { max-width: 14ch; } .share #idle > * { animation: rise .6s var(--ease) backwards; } .share #idle > :nth-child(2) { animation-delay: .06s; } .share #idle > :nth-child(3) { animation-delay: .12s; } .share #idle > :nth-child(5) { animation-delay: .18s; }
+.share .lead { font-size: 20px; line-height: 1.45; margin: 22px 0 34px; color: var(--soft); max-width: 34em; text-wrap: pretty; }
 button.big { padding: 16px 30px; font-size: 18px; }
 #start-error { margin-top: 14px; }
-.facts { list-style: none; padding: 0; margin: 40px 0 0; display: grid; gap: 18px; } .facts li { margin: 0; padding-left: 18px; border-left: 2px solid var(--ink); color: var(--soft); } .facts b { color: var(--ink); display: block; }
+.facts { list-style: none; padding: 0; margin: clamp(48px, 9vh, 88px) 0 0; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; text-align: left; } .facts li { margin: 0; padding-top: 18px; border-top: 2px solid var(--ink); color: var(--soft); } .facts b { color: var(--ink); display: block; margin-bottom: 4px; }
+#start-error:empty { display: none; }
 .share-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; align-items: start; }
 .creds { display: flex; flex-direction: column; gap: 4px; background: var(--bg); color: var(--ink); border-radius: 18px; padding: 28px; animation: rise .5s var(--ease) backwards; }
 .creds .code { font-size: clamp(30px, 4vw, 40px); line-height: 1.25; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; user-select: all; min-width: 0; }
@@ -80,4 +82,4 @@ button.big { padding: 16px 30px; font-size: 18px; }
 #people li div { display: flex; flex-direction: column; } #people li.lost { border-color: var(--bad); }
 #log { max-height: 260px; overflow-y: auto; margin-bottom: 10px; } #log p.note { align-self: center; color: var(--soft); font-size: 14px; background: none; }
 #say { gap: 8px; }
-@media (max-width: 860px) { .share-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) { .share-grid, .facts { grid-template-columns: minmax(0, 1fr); } .facts { gap: 24px; } }
