@@ -43,6 +43,26 @@ const chat = [];
 const watching = () => [...sessions.values()].filter((s) => s.authed);
 const direct = () => watching().filter((v) => v.parent === 'host');
 
+/**
+ * The picture is sent in the first format the viewer offers. H.264 goes first
+ * when this browser can make it: most computers encode it in hardware, which
+ * matters when several copies are made.
+ */
+function h264First(sdp) {
+  const can = RTCRtpSender.getCapabilities?.('video')?.codecs.some((c) => /h264/i.test(c.mimeType));
+  if (!can) return sdp;
+  return sdp.split(/(?=^m=)/m).map((section) => {
+    if (!section.startsWith('m=video')) return section;
+    const h264 = [...section.matchAll(/^a=rtpmap:(\d+) H264\//gim)].map((m) => m[1])
+      .filter((pt) => new RegExp(`^a=fmtp:${pt} .*packetization-mode=1`, 'm').test(section));
+    if (!h264.length) return section;
+    return section.replace(/^(m=video \S+ \S+)((?: \d+)+)/m, (_, head, pts) => {
+      const list = pts.trim().split(' ');
+      return `${head} ${[...h264, ...list.filter((p) => !h264.includes(p))].join(' ')}`;
+    });
+  }).join('');
+}
+
 // --- who gets the picture from whom ---
 /** The viewers between v and this browser, or -1 if v is not connected to it at all. */
 function depthOf(v) {
@@ -216,7 +236,7 @@ class Viewer {
     this.serial.run(async () => {
       const { pc } = this;
       if (data?.sdp) {
-        await pc.setRemoteDescription({ type: 'offer', sdp: tuneOffer(data.sdp) });
+        await pc.setRemoteDescription({ type: 'offer', sdp: h264First(tuneOffer(data.sdp)) });
         for (const t of pc.getTransceivers()) {
           t.direction = 'sendonly';
           if (t.receiver.track.kind === 'video') this.video ??= t.sender;

@@ -6,7 +6,7 @@ import { Serial, tuneOffer } from './rtc.js';
 const BITRATE = 6e6;
 
 /** H.264 first: most computers encode it in hardware, so passing the picture on costs them little. */
-function preferH264(transceiver) {
+export function preferH264(transceiver) {
   const codecs = RTCRtpReceiver.getCapabilities?.('video')?.codecs;
   if (!codecs || !transceiver.setCodecPreferences) return;
   const h264 = codecs.filter((c) => /h264/i.test(c.mimeType) && /packetization-mode=1/.test(c.sdpFmtpLine || ''));
@@ -57,9 +57,10 @@ export class RelayLink {
       if (data?.sdp) {
         if (this.give) {
           if (pc.signalingState !== 'have-local-offer') return;
-          await pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
+          // The start bitrate counts on the sending side: without it a link starts low and shrinks the picture.
+          await pc.setRemoteDescription({ type: 'answer', sdp: tuneOffer(data.sdp, 4000) });
         } else {
-          await pc.setRemoteDescription({ type: 'offer', sdp: tuneOffer(data.sdp, 4000) });
+          await pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
           await pc.setLocalDescription(await pc.createAnswer());
           this.send({ sdp: pc.localDescription.sdp });
         }
