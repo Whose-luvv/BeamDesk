@@ -43,6 +43,16 @@ Open these ports: 80 and 443 (TCP), 3478 (TCP and UDP), 49160-49360 (UDP). Your 
 
 The computer must be on, awake, online and **logged in**: the login screen after a restart cannot be controlled. Turn on automatic login if you need access after a reboot. A locked screen works.
 
+## Share a screen from the browser, nothing installed
+
+Open `/share` on the server (for example https://beamdesk-7v2r.onrender.com/share), press **Start sharing** and pick a screen, window or tab. Others connect with the ID and password from any browser or the app.
+
+- The ID and password are new each time the page opens, and every 10 minutes while nobody is connected. While someone is connected they stay; when the last person leaves, the password changes.
+- There is no permanent password. The ID exists only while the tab shares: closing it or pressing **Stop sharing** ends it.
+- The page shows who is watching. A closed viewer tab disappears at once; a viewer whose connection goes quiet is marked as lost after 3 seconds and dropped after 20.
+- Watch only: a web page cannot use the mouse and keyboard for someone else. Sound, chat and sending files work. To be controlled, install the app.
+- Needs a computer: phone and tablet browsers cannot share their screen.
+
 ## Build the installers
 
 | Command | Result |
@@ -62,7 +72,8 @@ Copy them to `downloads/` and the website offers them. Put your server address i
 | Linux with Wayland | view only | yes |
 | Windows 10 and 11 | yes | yes |
 | macOS | yes, after allowing Screen Recording and Accessibility | yes |
-| Android, iPhone, any browser | no | yes |
+| Android, iPhone | no | yes |
+| A browser on a computer | view only, from `/share` | yes |
 
 - On Windows and macOS the remote pointer is also visible in the picture and trails slightly behind yours.
 - Windows does not let normal programs control administrator windows or send Ctrl+Alt+Del.
@@ -94,5 +105,6 @@ Copy them to `downloads/` and the website offers them. Put your server address i
 | `app/ui/host.js`, `broadcast.js` | Incoming sessions; encode once, send to all |
 | `app/ui/viewer.js`, `view.js`, `touch.js` | The viewer, also used by browsers and phones |
 | `app/ui/shared/` | Connection, login and file transfer |
+| `server/site/share.js` | Sharing a screen from the browser |
 
 `npm test` runs the unit tests.

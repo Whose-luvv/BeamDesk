@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share your screen - BeamDesk</title>
+<meta name="description" content="Share your screen from the browser with an ID and a password. Nothing to install, no sign-in.">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/site/site.css">
+<script type="module" src="/site/share.js"></script>
+</head>
+<body>
+<header class="on-black"><a href="/" class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M26 46h12v10H26z"/><path class="foot" d="M17 57h30"/><rect x="3" y="5" width="58" height="43" rx="13"/><g class="eyes"><ellipse cx="22" cy="22" rx="4" ry="5.500"/><ellipse cx="42" cy="22" rx="4" ry="5.500"/></g><path class="smile" d="M21 33.500c5.500 7 16.500 7 22 0"/></svg>BeamDesk</a><nav><a href="/#download">Download</a><a href="/viewer.html">Connect in browser</a></nav></header>
+<main class="share">
+  <section id="idle">
+    <h1>Share your screen from this browser</h1>
+    <p class="lead">Nothing to install. You get an ID and a password, and anyone you give them to can watch your screen from their browser or the BeamDesk app.</p>
+    <button id="start" class="primary big">Start sharing</button>
+    <p id="start-error" class="bad" role="alert"></p>
+    <ul class="facts">
+      <li><b>New ID and password every time.</b> They change when you open this page, and every 10 minutes while nobody is connected.</li>
+      <li><b>Watch only.</b> A browser cannot let others use your mouse and keyboard. To be controlled, <a href="/#download">install BeamDesk</a>.</li>
+      <li><b>Ends with the tab.</b> Close this tab or press Stop and nobody can see your screen any more.</li>
+    </ul>
+  </section>
+
+  <section id="sharing" hidden>
+    <div class="share-grid">
+      <div class="card inverse creds">
+        <p id="state" class="state" role="status"><i></i><span>Connecting to the server…</span></p>
+        <span class="small soft">ID</span>
+        <div class="row"><output id="my-id" class="code grow">—</output><button id="copy-id" class="quiet" disabled>Copy</button></div>
+        <span class="small soft">Password</span>
+        <div class="row"><output id="my-password" class="code grow">—</output><button id="copy-password" class="quiet">Copy</button></div>
+        <p id="clock" class="small soft"></p>
+        <div class="row actions"><button id="copy-link" class="quiet" disabled>Copy link</button><button id="stop" class="danger">Stop sharing</button></div>
+      </div>
+      <div class="preview"><video id="preview" muted playsinline autoplay></video><span class="small">What they see</span></div>
+    </div>
+
+    <h2 class="people-title">People</h2>
+    <p id="nobody" class="soft">Nobody is connected yet. Give someone the ID and password above.</p>
+    <ul id="people"></ul>
+
+    <div id="talk" hidden>
+      <h2 class="people-title">Messages</h2>
+      <div id="log" class="chat"></div>
+      <form id="say" class="row"><input id="say-text" class="grow" placeholder="Write to everyone watching" maxlength="4000" aria-label="Message"><button>Send</button></form>
+      <p><input id="file-input" type="file" multiple hidden><button id="send-file">Send a file to everyone watching</button></p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

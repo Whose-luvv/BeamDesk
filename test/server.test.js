@@ -42,3 +42,27 @@ test('installers of a GitHub release, fixed relay login, client address header',
   const s = await setup(t, { turnUrls: 'turn:x', turnUsername: 'u', turnPassword: 'p' }); const h = await client(s.port); h.send({ t: 'register', token: token('a') }); const { id } = await h.next('registered');
   h.send({ t: 'ping' }); const v = await client(s.port); v.send({ t: 'connect', to: id }); const i = (await v.next('session')).ice.at(-1); assert.deepEqual([i.username, i.credential], ['u', 'p']);
 });
+test('a browser tab shares under a short-lived ID', async (t) => {
+  const s = await setup(t); const tab = await client(s.port);
+  tab.send({ t: 'share', token: 'x' }); assert.equal((await tab.next('error')).code, 'bad-request');
+  tab.send({ t: 'share', token: token('t') }); const { id } = await tab.next('shared'); assert.match(id, /^\d{9}$/);
+  await new Promise((r) => setTimeout(r, 400)); assert.ok(!fs.existsSync(path.join(s.dir, 'd.json')) || !(id in JSON.parse(fs.readFileSync(path.join(s.dir, 'd.json'), 'utf8')))); // never saved
+  const v = await client(s.port); v.send({ t: 'connect', to: id }); const ses = await v.next('session'); await tab.next('incoming');
+  // A network drop: the same tab gets its ID back; another token does not.
+  tab.ws.terminate(); const back = await client(s.port); back.send({ t: 'share', token: token('t'), id }); assert.equal((await back.next('shared')).id, id);
+  const thief = await client(s.port); thief.send({ t: 'share', token: token('u'), id }); assert.notEqual((await thief.next('shared')).id, id);
+  back.send({ t: 'signal', sid: ses.sid, data: 1 }); assert.equal((await v.next('signal')).data, 1);
+  // A desktop device cannot become a share, nor take a share's ID.
+  const dev = await client(s.port); dev.send({ t: 'register', id, token: token('d') }); assert.notEqual((await dev.next('registered')).id, id);
+  dev.send({ t: 'share', token: token('d') }); assert.equal((await dev.next('error')).code, 'bad-request');
+  // A new ID: the old one is gone at once, and its session with it.
+  back.send({ t: 'share', token: token('t') }); const next = (await back.next('shared')).id; assert.notEqual(next, id);
+  assert.equal((await v.next('ended')).reason, 'closed');
+  const late = await client(s.port); late.send({ t: 'connect', to: id }); assert.equal((await late.next('error')).code, 'offline');
+  late.send({ t: 'connect', to: next }); await late.next('session');
+  back.send({ t: 'unshare' }); await back.next('ended'); late.send({ t: 'connect', to: next }); assert.equal((await late.next('error')).code, 'offline');
+});
+test('the share page is served', async (t) => {
+  const s = await setup(t); const get = (p) => fetch(`http://127.0.0.1:${s.port}${p}`);
+  for (const p of ['/share', '/site/share.js', '/shared/transfer.js']) assert.equal((await get(p)).status, 200, p);
+});

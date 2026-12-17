@@ -14,6 +14,7 @@ const NOBLE_DIR = path.join(path.dirname(require.resolve('@noble/hashes/utils.js
 const SITE_DIR = path.join(__dirname, 'site');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const SESSION_GRACE_MS = 60_000;
+const SHARE_GRACE_MS = 30_000; // a browser that shares its screen may pick its ID up again this long after a network drop
 const CSP = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'";
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -139,6 +140,7 @@ function serveStatic(req, res, opts) {
   }
   if (name.startsWith('/downloads/')) { download(opts, name.slice(11), req, res).catch(() => res.destroy()); return; }
   if (name === '/') name = '/site/index.html';
+  if (name === '/share') name = '/site/share.html';
   let root = UI_DIR;
   if (name.startsWith('/site/')) { root = SITE_DIR; name = name.slice(5); } else if (name === '/icon.png') root = path.join(UI_DIR, '..');
   if (name.startsWith('/vendor/noble/')) { root = NOBLE_DIR; name = name.slice('/vendor/noble'.length); }
@@ -187,11 +189,14 @@ function startServer(options = {}) {
   };
   const saveSoon = () => { if (opts.dataFile && !saveTimer) saveTimer = setTimeout(saveNow, 300); };
 
+  // IDs of browser tabs that share their screen. Never saved: closing the tab ends them.
+  const shares = new Map(); // id -> { hash, ws, timer }
   const online = new Map(); // device id -> socket
   const sessions = new Map(); // sid -> { hostId, host, viewer, key, timer }
   const connectLimit = new RateLimiter(30, 60_000);
   const registerLimit = new RateLimiter(60, 60_000);
   const newIdLimit = new RateLimiter(20, 3600_000);
+  const shareLimit = new RateLimiter(60, 3600_000);
 
   const server = http.createServer((req, res) => serveStatic(req, res, opts));
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
@@ -209,7 +214,7 @@ function startServer(options = {}) {
   const newId = () => {
     for (;;) {
       const id = String(crypto.randomInt(100_000_000, 1_000_000_000));
-      if (!devices[id]) return id;
+      if (!devices[id] && !shares.has(id) && !online.has(id)) return id;
     }
   };
 
@@ -223,7 +228,7 @@ function startServer(options = {}) {
         // Unknown device, or someone else's ID: hand out a new one. An ID this
         // server has never seen is accepted, so devices survive a data loss.
         if (!newIdLimit.allow(ws.ip)) return send(ws, { t: 'error', code: 'rate-limited' });
-        if (!id || devices[id]) id = newId();
+        if (!id || devices[id] || shares.has(id)) id = newId();
         devices[id] = hash;
         saveSoon();
       }
@@ -233,6 +238,34 @@ function startServer(options = {}) {
       if (old && old !== ws) { send(old, { t: 'replaced' }); old.close(); }
       for (const s of sessions.values()) if (s.hostId === id) { s.host = ws; scheduleExpiry(s); }
       send(ws, { t: 'registered', id });
+    },
+    // A browser tab offers its screen under a short-lived ID. With the ID and
+    // token it had, it gets the same ID back after a network drop; without, a new one.
+    share(ws, m) {
+      if (typeof m.token !== 'string' || m.token.length < 32 || m.token.length > 128) return send(ws, { t: 'error', code: 'bad-request' });
+      if (ws.deviceId && !ws.shareId) return send(ws, { t: 'error', code: 'bad-request' }); // a device keeps its own ID
+      const hash = sha256(m.token);
+      const mine = shares.get(m.id);
+      let id;
+      if (m.id && mine && mine.hash === hash) id = m.id;
+      else {
+        if (!shareLimit.allow(ws.ip)) return send(ws, { t: 'error', code: 'rate-limited' });
+        id = newId();
+      }
+      if (ws.shareId && ws.shareId !== id) releaseShare(ws.shareId);
+      const old = shares.get(id)?.ws;
+      clearTimeout(shares.get(id)?.timer);
+      shares.set(id, { hash, ws, timer: null });
+      ws.deviceId = id; ws.shareId = id;
+      online.set(id, ws);
+      if (old && old !== ws) { send(old, { t: 'replaced' }); old.close(); }
+      for (const s of sessions.values()) if (s.hostId === id) { s.host = ws; scheduleExpiry(s); }
+      send(ws, { t: 'shared', id });
+    },
+    unshare(ws) {
+      if (!ws.shareId) return;
+      releaseShare(ws.shareId);
+      ws.shareId = null; ws.deviceId = null;
     },
     connect(ws, m) {
       if (!connectLimit.allow(ws.ip)) return send(ws, { t: 'error', code: 'rate-limited' });
@@ -267,6 +300,15 @@ function startServer(options = {}) {
     },
   };
 
+  function releaseShare(id) {
+    const sh = shares.get(id);
+    if (!sh) return;
+    clearTimeout(sh.timer);
+    shares.delete(id);
+    if (online.get(id) === sh.ws) online.delete(id);
+    for (const s of [...sessions.values()]) if (s.hostId === id) endSession(s.sid, 'closed');
+  }
+
   function scheduleExpiry(s) {
     clearTimeout(s.timer); s.timer = null;
     const alive = (w) => w && w.readyState === 1;
@@ -292,6 +334,8 @@ function startServer(options = {}) {
     });
     ws.on('close', () => {
       if (ws.deviceId && online.get(ws.deviceId) === ws) online.delete(ws.deviceId);
+      const sh = ws.shareId && shares.get(ws.shareId);
+      if (sh && sh.ws === ws) { sh.timer = setTimeout(() => releaseShare(ws.shareId), SHARE_GRACE_MS); sh.timer.unref(); }
       for (const s of sessions.values()) if (s.host === ws || s.viewer === ws) scheduleExpiry(s);
     });
   });
@@ -302,7 +346,7 @@ function startServer(options = {}) {
       ws.alive = false;
       ws.ping();
     }
-    for (const l of [connectLimit, registerLimit, newIdLimit]) l.sweep();
+    for (const l of [connectLimit, registerLimit, newIdLimit, shareLimit]) l.sweep();
   }, 15_000);
   beat.unref();
 
@@ -320,6 +364,7 @@ function startServer(options = {}) {
           clearInterval(beat);
           if (saveTimer) saveNow();
           for (const s of sessions.values()) clearTimeout(s.timer);
+          for (const sh of shares.values()) clearTimeout(sh.timer);
           for (const ws of wss.clients) ws.terminate();
           wss.close(() => server.close(() => done()));
           server.closeAllConnections();

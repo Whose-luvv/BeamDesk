@@ -6,7 +6,7 @@ import { ClipboardAssembler, Serial, connectionPath, sendClipboard } from './rtc
 import { FileLink } from './transfer.js';
 
 const ERRORS = {
-  offline: 'That device is not online. Check the ID, and that the computer is switched on, logged in and online.',
+  offline: 'That ID is not online. Check the ID, and that the computer is switched on, logged in and online. An ID from a browser tab changes every 10 minutes and ends when the tab is closed.',
   'rate-limited': 'Too many attempts. Wait a minute and try again.',
   'no-session': 'The session has expired.',
 };
