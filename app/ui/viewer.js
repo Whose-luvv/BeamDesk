@@ -58,7 +58,7 @@ function askPassword({ wrong, locked }) {
 function connect() {
   resetInput();
   for (const id of ['list', 'transfers', 'log']) $(id).replaceChildren();
-  dir = null; $('audio').srcObject = null; setPressed('sound', false);
+  dir = null; $('audio').srcObject = null; $('audio').muted = true; setPressed('sound', false);
   const s = session = new ViewerSession({ server: serverUrl(params.server), id: params.id, name: params.name });
   if (new URLSearchParams(location.search).has('relay')) s.relayOnly = true;
   const mine = (fn) => (d) => { if (s === session) fn(d); };
@@ -71,7 +71,8 @@ function connect() {
       onGo = connect; return;
     }
     cover(params.label || params.id, text, { cancel: 'Cancel' });
-  })).on('need-password', mine(askPassword)).on('welcome', mine(welcome)).on('message', mine(onMessage))
+  })).on('source', mine(() => { video.srcObject = s.videoStream; $('audio').srcObject = s.audioStream; video.play().catch(() => {}); $('audio').play().catch(() => {}); }))
+    .on('need-password', mine(askPassword)).on('welcome', mine(welcome)).on('message', mine(onMessage))
     .on('clipboard', mine((text) => { lastClip = text; Promise.resolve(writeClip(text)).catch(() => notice('Click into the page to receive the remote clipboard.')); }))
     .on('files', mine(onFileMessage));
   cover(params.label || params.id, 'Contacting the server…', { cancel: 'Cancel' });
@@ -116,7 +117,7 @@ function onMessage(m) {
     case 'displays': setDisplays(m.displays); break;
     case 'showing': $('display').value = m.id; break;
     case 'notice': notice(m.text); break;
-    case 'audio-off': setPressed('sound', false); break;
+    case 'audio-off': setPressed('sound', false); $('audio').muted = true; break;
     case 'chat': addChat(m.text, false); showPanel('chat', false); break;
   }
 }
@@ -298,7 +299,7 @@ const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
 $('disconnect').onclick = () => { session.close(); if (native) native.close(); else { $('bar').hidden = true; showPanel(null); askId(); } };
 $('display').onchange = (e) => { session.send({ t: 'display', id: e.target.value }); stage.focus(); };
 $('quality').onchange = (e) => { localStorage.setItem('quality', e.target.value); session.send({ t: 'quality', q: e.target.value }); stage.focus(); };
-$('sound').onclick = () => { const on = !pressed('sound'); setPressed('sound', on); session.send({ t: 'audio', on }); $('audio').play().catch(() => {}); stage.focus(); };
+$('sound').onclick = () => { const on = !pressed('sound'); setPressed('sound', on); $('audio').muted = !on; session.send({ t: 'audio', on }); $('audio').play().catch(() => {}); stage.focus(); };
 async function toggleFullscreen() {
   if (document.fullscreenElement) { navigator.keyboard?.unlock?.(); await document.exitFullscreen(); return; }
   await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
@@ -325,6 +326,8 @@ setInterval(async () => {
   $('ping').textContent = s.rtt == null ? '–' : `${Math.max(1, Math.round(s.rtt))} ms`;
   if ($('stats').hidden) return;
   const rows = { Path: s.path === 'relay' ? 'via relay' : s.path || '–', 'Round trip': ms(s.rtt), 'Receive + decode': ms(s.processing), Decode: ms(s.decode), 'Frame rate': `${Math.round(s.fps || 0)} fps`, Bitrate: `${(s.mbps || 0).toFixed(1)} Mbit/s`, Picture: s.width ? `${s.width}×${s.height}` : '–', Codec: s.codec || '–', 'Packets lost': s.lost ?? '–' };
+  if (s.depth) rows['Passed on by'] = `${s.depth} other ${s.depth === 1 ? 'viewer' : 'viewers'}`;
+  if (s.passing) rows['Passing it on to'] = `${s.passing} ${s.passing === 1 ? 'viewer' : 'viewers'}`;
   $('stats').replaceChildren(...Object.entries(rows).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
 }, 1000);
 

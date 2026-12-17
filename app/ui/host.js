@@ -6,7 +6,7 @@ import { ClipboardAssembler, Serial, sendClipboard, tuneOffer } from './shared/r
 import { FileLink } from './shared/transfer.js';
 
 const native = window.native;
-const MAX_SESSIONS = 8;
+const MAX_SESSIONS = 16;
 const AUTH_TIMEOUT = 180_000;
 const LOST_TIMEOUT = 60_000;
 
@@ -71,7 +71,7 @@ export class Host extends EventTarget {
   attach(signaling) {
     this.signaling = signaling;
     signaling.on('incoming', (m) => {
-      if (this.sessions.size >= MAX_SESSIONS) { signaling.send({ t: 'end', sid: m.sid }); return; }
+      if (this.sessions.size >= MAX_SESSIONS) { signaling.send({ t: 'end', sid: m.sid, reason: 'full', max: MAX_SESSIONS }); return; }
       this.sessions.set(m.sid, new HostSession(this, m.sid, m.ice));
     });
     signaling.on('signal', (m) => this.sessions.get(m.sid)?.onSignal(m.data));

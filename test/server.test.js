@@ -27,7 +27,7 @@ test('signals reach only the two sides; resume needs the key; strangers are igno
 test('offline IDs, junk and floods', async (t) => {
   const s = await setup(t); const c = await client(s.port); c.send({ t: 'connect', to: '123456789' }); assert.equal((await c.next('error')).code, 'offline');
   for (const junk of ['{', '[]', 'null', '{"t":"__proto__"}', '{"t":"toString"}']) { c.send(junk); assert.equal((await c.next('error')).code, 'bad-request'); }
-  for (let i = 0; i < 30; i++) c.send({ t: 'connect', to: '1' }); let code; do code = (await c.next('error')).code; while (code === 'offline'); assert.equal(code, 'rate-limited');
+  for (let i = 0; i < 200; i++) c.send({ t: 'connect', to: '1' }); let code; do code = (await c.next('error')).code; while (code === 'offline'); assert.equal(code, 'rate-limited');
 });
 test('website and downloads, and nothing else', async (t) => {
   const s = await setup(t); fs.writeFileSync(path.join(s.dir, 'beamdesk_1_amd64.deb'), 'deb!'); const get = (p) => fetch(`http://127.0.0.1:${s.port}${p}`);
@@ -61,6 +61,33 @@ test('a browser tab shares under a short-lived ID', async (t) => {
   const late = await client(s.port); late.send({ t: 'connect', to: id }); assert.equal((await late.next('error')).code, 'offline');
   late.send({ t: 'connect', to: next }); await late.next('session');
   back.send({ t: 'unshare' }); await back.next('ended'); late.send({ t: 'connect', to: next }); assert.equal((await late.next('error')).code, 'offline');
+});
+test('viewers of a shared screen pass the picture on, only as the host sets it up', async (t) => {
+  const s = await setup(t); const tab = await client(s.port); tab.send({ t: 'share', token: token('t') }); const { id } = await tab.next('shared');
+  const join = async () => { const v = await client(s.port); v.send({ t: 'connect', to: id }); const ses = await v.next('session'); await tab.next('incoming'); return { ...v, sid: ses.sid }; };
+  const a = await join(); const b = await join(); const c = await join();
+  // only the host can link its viewers
+  a.send({ t: 'link', parent: a.sid, child: b.sid }); assert.equal((await a.next('error')).code, 'bad-request');
+  const other = await client(s.port); other.send({ t: 'share', token: token('o') }); await other.next('shared');
+  other.send({ t: 'link', parent: a.sid, child: b.sid }); assert.equal((await other.next('error')).code, 'bad-request');
+  tab.send({ t: 'link', parent: a.sid, child: a.sid }); assert.equal((await tab.next('error')).code, 'bad-request');
+  tab.send({ t: 'link', parent: a.sid, child: b.sid });
+  const give = await a.next('link'); const take = await b.next('link'); assert.equal(give.give, true); assert.equal(take.give, false); assert.equal(give.lid, take.lid);
+  a.send({ t: 'lsignal', lid: give.lid, data: 'offer' }); assert.equal((await b.next('lsignal')).data, 'offer');
+  b.send({ t: 'lsignal', lid: give.lid, data: 'answer' }); assert.equal((await a.next('lsignal')).data, 'answer');
+  c.send({ t: 'lsignal', lid: give.lid, data: 'evil' }); a.send({ t: 'lsignal', lid: give.lid, data: 'next' });
+  assert.equal((await b.next('lsignal')).data, 'next'); // the outsider's message was dropped
+  // a viewer has one source: a new link replaces the old one
+  tab.send({ t: 'link', parent: c.sid, child: b.sid }); assert.equal((await a.next('unlinked')).lid, give.lid); assert.equal((await b.next('unlinked')).lid, give.lid);
+  const l2 = await b.next('link'); await c.next('link');
+  // the host takes it back, or the giver leaves: both ends hear of it
+  tab.send({ t: 'unlink', child: b.sid }); assert.equal((await c.next('unlinked')).lid, l2.lid); await b.next('unlinked');
+  tab.send({ t: 'link', parent: c.sid, child: a.sid }); const l3 = (await a.next('link')).lid; await c.next('link');
+  c.send({ t: 'end', sid: c.sid }); assert.equal((await a.next('unlinked')).lid, l3);
+  // a full host says so, with its limit; only the host can say it
+  const d = await join(); d.send({ t: 'end', sid: d.sid, reason: 'full', max: 5 }); assert.equal((await tab.next('ended')).reason, 'closed');
+  const e = await join(); tab.send({ t: 'end', sid: e.sid, reason: 'full', max: 150 }); const m = await e.next('ended'); assert.equal(m.reason, 'full'); assert.equal(m.max, 150);
+  const f = await join(); tab.send({ t: 'end', sid: f.sid, reason: 'full', max: 'lots' }); const n = await f.next('ended'); assert.equal(n.reason, 'full'); assert.equal(n.max, undefined);
 });
 test('the share page is served', async (t) => {
   const s = await setup(t); const get = (p) => fetch(`http://127.0.0.1:${s.port}${p}`);

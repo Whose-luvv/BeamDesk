@@ -1,9 +1,11 @@
 // The viewing side of a connection, without any user interface.
-// Events: state {state, text}, need-password {wrong, locked}, welcome, message, files-request
+// Events: state {state, text}, need-password {wrong, locked}, welcome, message, files-request,
+// source (the picture now comes from somewhere else: use videoStream and audioStream again)
 import { Signaling } from './signaling.js';
 import { deriveKey, fingerprints, proof, randomHex, sameProof } from './auth.js';
 import { ClipboardAssembler, Serial, connectionPath, sendClipboard } from './rtc.js';
 import { FileLink } from './transfer.js';
+import { RelayLink } from './relay.js';
 
 const ERRORS = {
   offline: 'That ID is not online. Check the ID, and that the computer is switched on, logged in and online. An ID from a browser tab changes every 10 minutes and ends when the tab is closed.',
@@ -16,6 +18,10 @@ export class ViewerSession extends EventTarget {
   constructor({ server, id, name }) {
     super();
     Object.assign(this, { id, name, seq: 0, rtt: null, authed: false, closed: false });
+    // A computer with a mouse may pass the picture on to other viewers of a screen
+    // shared from a browser; a phone only watches.
+    this.relay = typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches;
+    this.up = null; this.gives = new Map(); this.depth = 0; this.held = [];
     this.serial = new Serial(); this.clips = new ClipboardAssembler(); this.early = [];
     this.state('connecting', 'Contacting the server…');
     let failures = 0;
@@ -25,10 +31,18 @@ export class ViewerSession extends EventTarget {
       .on('session', (m) => { this.sid = m.sid; this.resumeKey = m.key; this.start(m.ice).catch((e) => this.fail(e.message)); })
       .on('resumed', () => { if (this.lostAt) this.restartIce(); })
       .on('signal', (m) => this.onSignal(m.data))
-      .on('ended', (m) => { if (m.reason === 'closed' || !this.connected) this.fail(this.authed ? 'The other side ended the session.' : 'The other side closed the connection.'); })
+      // These come through the server, the welcome straight from the host: they may
+      // arrive first, and wait for it.
+      .on('link', (m) => this.later(() => this.onLink(m)))
+      .on('lsignal', (m) => this.later(() => (this.up?.lid === m.lid ? this.up : this.gives.get(m.lid))?.onSignal(m.data)))
+      .on('unlinked', (m) => this.later(() => { if (this.up?.lid === m.lid) { this.up.close(); this.up = null; } else this.gives.get(m.lid)?.close(); }))
+      .on('ended', (m) => {
+        if (m.reason === 'full') return this.fail(`This computer already has ${m.max || 'as many'} people connected${m.max ? '' : ' as it allows'}. Try again when someone leaves.`);
+        if (m.reason === 'closed' || !this.connected) this.fail(this.authed ? 'The other side ended the session.' : 'The other side closed the connection.'); })
       .on('error', (m) => { if (!this.connected) this.fail(ERRORS[m.code] || `Server error: ${m.code}`); });
   }
   get connected() { return this.pc?.connectionState === 'connected'; }
+  later(fn) { if (this.authed) fn(); else if (this.held.length < 200) this.held.push(fn); }
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
   on(type, fn) { this.addEventListener(type, (e) => fn(e.detail)); return this; }
   state(state, text) { this.current = state; this.emit('state', { state, text }); }
@@ -43,10 +57,10 @@ export class ViewerSession extends EventTarget {
     this.files = new FileLink(pc.createDataChannel('files', { ordered: true, priority: 'very-low' }), { firstId: 1, onRequest: (m) => this.emit('files', m) });
     const video = pc.addTransceiver('video', { direction: 'recvonly' });
     const audio = pc.addTransceiver('audio', { direction: 'recvonly' });
-    this.videoReceiver = video.receiver;
+    this.videoReceiver = this.hostReceiver = video.receiver;
+    this.hostTracks = { video: video.receiver.track, audio: audio.receiver.track };
     // Separate streams: otherwise video would be held back to match the sound.
-    this.videoStream = new MediaStream([video.receiver.track]);
-    this.audioStream = new MediaStream([audio.receiver.track]);
+    this.useSource(this.hostTracks, video.receiver, false);
     try { video.receiver.jitterBufferTarget = 0; } catch { /* older browser */ }
     try { video.receiver.playoutDelayHint = 0; } catch { /* not Chromium */ }
 
@@ -107,8 +121,15 @@ export class ViewerSession extends EventTarget {
         if (!this.ctx || !sameProof(proof(this.keyBytes, 'host', this.ctx), m.proof)) return this.fail('The other side could not prove its identity. Disconnected for your safety.');
         this.authed = true;
         this.pinger = setInterval(() => this.send({ t: 'ping', ts: performance.now(), rtt: this.rtt ?? -1 }), 250);
-        this.state('connected'); this.emit('welcome', m); break;
+        this.state('connected'); this.emit('welcome', m);
+        for (const fn of this.held.splice(0)) fn();
+        break;
       case 'bye': this.fail(m.reason || 'The other side ended the session.'); break;
+      case 'feed': // where the picture comes from: the sharing computer itself, or another viewer
+        if (!this.authed) return;
+        this.depth = Number(m.depth) || 0;
+        if (m.from === 'host') { this.up?.close(); this.up = null; this.useSource(this.hostTracks, this.hostReceiver); }
+        break;
       default:
         if (!this.authed) return;
         if (m.t === 'pong') { this.rtt = performance.now() - m.ts; this.files.pacer.sample(this.rtt); return; }
@@ -121,7 +142,31 @@ export class ViewerSession extends EventTarget {
     const nonceH = this.nonceH;
     this.keyBytes = await deriveKey(password, this.salt);
     this.ctx = { nonceH, nonceV: randomHex(16), fpH: fingerprints(this.pc.remoteDescription.sdp), fpV: fingerprints(this.pc.localDescription.sdp) };
-    this.send({ t: 'auth', nonce: this.ctx.nonceV, proof: proof(this.keyBytes, 'viewer', this.ctx), name: this.name });
+    this.send({ t: 'auth', nonce: this.ctx.nonceV, proof: proof(this.keyBytes, 'viewer', this.ctx), name: this.name, links: true, relay: this.relay });
+  }
+
+  // --- passing the picture on (screens shared from a browser) ---
+  useSource(tracks, receiver, announce = true) {
+    this.tracks = tracks; this.videoReceiver = receiver; this.prev = null;
+    this.videoStream = new MediaStream([tracks.video]);
+    this.audioStream = new MediaStream([tracks.audio]);
+    for (const l of this.gives.values()) l.replace(tracks);
+    if (announce) this.emit('source');
+  }
+  onLink(m) {
+    if (this.closed || typeof m.lid !== 'string') return;
+    const send = (data) => this.sig.send({ t: 'lsignal', lid: m.lid, data });
+    if (m.give) {
+      if (!this.relay) return;
+      this.gives.set(m.lid, new RelayLink({ lid: m.lid, give: true, ice: m.ice || [], send, tracks: this.tracks, onGone: (l) => this.gives.delete(l.lid) }));
+    } else {
+      this.up?.close();
+      const link = this.up = new RelayLink({
+        lid: m.lid, give: false, ice: m.ice || [], send,
+        onTracks: (video, audio, receiver) => { if (this.up === link) this.useSource({ video, audio }, receiver); },
+        onGone: () => { if (this.up === link) this.up = null; },
+      });
+    }
   }
 
   // --- input ---
@@ -138,7 +183,7 @@ export class ViewerSession extends EventTarget {
 
   async stats() {
     if (!this.pc) return null;
-    const out = { rtt: this.rtt, path: await connectionPath(this.pc) };
+    const out = { rtt: this.rtt, path: await connectionPath(this.pc), depth: this.depth, passing: this.gives.size };
     const report = await this.videoReceiver.getStats();
     report.forEach((s) => {
       if (s.type !== 'inbound-rtp' || s.kind !== 'video') return;
@@ -161,6 +206,7 @@ export class ViewerSession extends EventTarget {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.deadline); clearInterval(this.restarter); clearInterval(this.pinger);
+    this.up?.close(); for (const l of [...this.gives.values()]) l.close();
     this.send({ t: 'bye' });
     if (this.sid) this.sig.send({ t: 'end', sid: this.sid });
     const { pc, sig } = this;

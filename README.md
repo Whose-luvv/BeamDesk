@@ -3,7 +3,7 @@
 Remote desktop that you host yourself. An ID and a password are all it takes: no account, no sign-in, no fees.
 
 - **Fast.** Screen changes are captured as they are drawn and shown without buffering. The mouse pointer is drawn on your side, so it never lags.
-- **Several people at once.** The screen is encoded once for all viewers. Someone on a slow connection gets fewer frames and does not slow down the others.
+- **Several people at once.** Up to 16 people can connect to a computer running the app. The screen is encoded once for all of them. Someone on a slow connection gets fewer frames and does not slow down the others.
 - **Always reachable.** Runs in the background from login on, and restarts if it crashes.
 - **Private.** Traffic is encrypted between the devices. The server only introduces them.
 
@@ -52,6 +52,11 @@ Open `/share` on the server (for example https://beamdesk-7v2r.onrender.com/shar
 - The page shows who is watching. A closed viewer tab disappears at once; a viewer whose connection goes quiet is marked as lost after 3 seconds and dropped after 20.
 - Watch only: a web page cannot use the mouse and keyboard for someone else. Sound, chat and sending files work. To be controlled, install the app.
 - Needs a computer: phone and tablet browsers cannot share their screen.
+- Up to 150 people can watch, with no extra server. The sharing browser sends the picture itself to 4 of them. Every viewer on a computer passes it on to up to 3 more (4, then 12, 36 and 108), so the sharing computer works and uploads no harder with 150 than with 4. Each step adds roughly 40 ms plus the network distance between the two viewers. Phones only watch.
+- When someone who passes the picture on leaves, or their connection stops, a viewer who passes it to nobody takes their place, so the others see a moving picture again within about 2 seconds.
+- A viewer that cannot keep up passes on a smaller picture rather than a stuttering one. Passing it on uses H.264 where possible, which most computers encode in hardware.
+- Everyone who watches has the password, and a viewer that passes the picture on could change what the others below it see. Share only with people you trust with the password.
+- Person 151 is told that the computer already has 150 people connected.
 
 ## Build the installers
 
@@ -105,6 +110,7 @@ Copy them to `downloads/` and the website offers them. Put your server address i
 | `app/ui/host.js`, `broadcast.js` | Incoming sessions; encode once, send to all |
 | `app/ui/viewer.js`, `view.js`, `touch.js` | The viewer, also used by browsers and phones |
 | `app/ui/shared/` | Connection, login and file transfer |
-| `server/site/share.js` | Sharing a screen from the browser |
+| `server/site/share.js` | Sharing a screen from the browser; who passes the picture to whom |
+| `app/ui/shared/relay.js` | A viewer passing the picture on to another viewer |
 
 `npm test` runs the unit tests.

@@ -12,7 +12,13 @@ const ROTATE_MS = 10 * 60_000;
 const LOST_AFTER = 3_000; // no sign of life from a viewer for this long: shown as lost
 const DROP_AFTER = 20_000; // and for this long: disconnected
 const AUTH_TIMEOUT = 180_000;
-const MAX_PEOPLE = 8;
+const MAX_PEOPLE = 150;
+// This browser sends the picture itself to a few viewers only. Every viewer on a
+// computer passes it on to a few more, so many people can watch while this
+// browser encodes and uploads only a few copies. Phones only watch.
+const DIRECT = 4;
+const OLD_DIRECT = 8; // older viewers cannot receive it from another viewer: they get it directly, up to this many in all
+const FANOUT = 3;
 const QUALITY = { speed: { bitrate: 4e6, height: 900 }, balanced: { bitrate: 12e6 }, sharp: { bitrate: 25e6 } };
 
 const $ = (id) => document.getElementById(id);
@@ -35,6 +41,85 @@ const sessions = new Map(); const lockout = new Lockout();
 const chat = [];
 
 const watching = () => [...sessions.values()].filter((s) => s.authed);
+const direct = () => watching().filter((v) => v.parent === 'host');
+
+// --- who gets the picture from whom ---
+/** The viewers between v and this browser, or -1 if v is not connected to it at all. */
+function depthOf(v) {
+  let d = 0; let p = v.parent;
+  for (; p && p !== 'host'; p = p.parent) d++;
+  return p === 'host' ? d : -1;
+}
+const within = (r, v) => { for (let p = r; p && p !== 'host'; p = p.parent) if (p === v) return true; return false; };
+function tellFeed(v) {
+  v.send({ t: 'feed', from: v.parent === 'host' ? 'host' : 'viewer', depth: depthOf(v) });
+  for (const k of v.kids) tellFeed(k);
+}
+function giveDirect(v) {
+  v.parent = 'host';
+  sig?.send({ t: 'unlink', child: v.sid });
+  v.video?.replaceTrack(videoTrack()).catch(() => {});
+  if (v.links || v.soundOn) v.audio?.replaceTrack(audioTrack()).catch(() => {});
+  tellFeed(v);
+}
+function linkTo(r, v) {
+  v.parent = r; r.kids.add(v);
+  v.video?.replaceTrack(null).catch(() => {}); v.audio?.replaceTrack(null).catch(() => {});
+  sig?.send({ t: 'link', parent: r.sid, child: v.sid });
+  tellFeed(v);
+}
+function place(v) {
+  if (v.parent || !v.authed || v.closed || v.lost) return false;
+  const n = direct().length;
+  if (!v.links) { if (n >= OLD_DIRECT) return false; giveDirect(v); return true; }
+  if (n < DIRECT) { giveDirect(v); return true; }
+  let best = null; let bestDepth = Infinity;
+  for (const r of watching()) {
+    if (!r.relay || r.lost || r.kids.size >= FANOUT || within(r, v)) continue;
+    const d = depthOf(r);
+    if (d < 0) continue;
+    if (d < bestDepth || (d === bestDepth && r.kids.size < best.kids.size)) { best = r; bestDepth = d; }
+  }
+  if (!best) return false;
+  linkTo(best, v);
+  return true;
+}
+/**
+ * Takes v out of the tree. Those it passed the picture to are not hung lower
+ * down (that would make the tree deeper each time): a viewer from the bottom,
+ * who passes it to nobody, takes v's place, and they get it from that viewer.
+ */
+function takeOut(v) {
+  const up = v.parent; const orphans = [...v.kids];
+  detach(v); v.kids.clear();
+  for (const k of orphans) k.parent = null;
+  if (!orphans.length || !up) return;
+  let best = null; let bestDepth = -1;
+  for (const r of watching()) {
+    if (r === v || !r.relay || r.lost || r.kids.size || r.parent === 'host' && up !== 'host') continue;
+    const d = depthOf(r);
+    if (d > bestDepth && !orphans.some((k) => within(r, k))) { best = r; bestDepth = d; }
+  }
+  if (!best || (up !== 'host' && (up.closed || within(up, v)))) return;
+  detach(best);
+  if (up === 'host') giveDirect(best); else linkTo(up, best);
+  for (const k of orphans.slice(0, FANOUT)) linkTo(best, k);
+}
+function detach(v) {
+  if (v.parent === 'host') { v.video?.replaceTrack(null).catch(() => {}); v.audio?.replaceTrack(null).catch(() => {}); }
+  else v.parent?.kids.delete(v);
+  v.parent = null;
+}
+/** Finds a place for everyone who has none, then sets the picture size for those served directly. */
+function placeAll() {
+  for (let moved = true; moved;) { moved = false; for (const v of watching()) if (!v.parent && place(v)) moved = true; }
+  for (const v of watching()) {
+    if (v.parent || v.lost) { v.waiting = false; continue; }
+    if (!v.waiting) { v.waiting = true; v.send({ t: 'notice', text: 'So many people are watching that there is no free place to receive the picture. It starts when someone leaves.' }); }
+  }
+  for (const v of direct()) v.setQuality();
+}
+
 const videoTrack = () => screen?.getVideoTracks()[0] || null;
 const audioTrack = () => screen?.getAudioTracks()[0] || null;
 
@@ -104,7 +189,8 @@ function connectServer() {
     })
     .on('replaced', () => { online = false; problem = 'This ID was taken over by another tab.'; render(); })
     .on('incoming', (m) => {
-      if (!screen || sessions.size >= MAX_PEOPLE) { s.send({ t: 'end', sid: m.sid }); return; }
+      if (!screen) { s.send({ t: 'end', sid: m.sid }); return; }
+      if (sessions.size >= MAX_PEOPLE) { s.send({ t: 'end', sid: m.sid, reason: 'full', max: MAX_PEOPLE }); return; }
       sessions.set(m.sid, new Viewer(m.sid, m.ice));
       render();
     })
@@ -116,6 +202,7 @@ function connectServer() {
 class Viewer {
   constructor(sid, ice) {
     Object.assign(this, { sid, authed: false, name: '', since: 0, lastSeen: Date.now(), lost: false, serial: new Serial(), early: [], offers: new Map() });
+    Object.assign(this, { parent: null, kids: new Set(), q: 'balanced', links: false, relay: false, soundOn: false, waiting: false });
     const pc = this.pc = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle' });
     pc.onicecandidate = (e) => { if (e.candidate) this.signal({ cand: e.candidate }); };
     pc.ondatachannel = (e) => this.onChannel(e.channel);
@@ -165,7 +252,7 @@ class Viewer {
         if (this.lost) { this.lost = false; render(); }
         if (m.rtt >= 0) this.files?.pacer.sample(m.rtt);
         this.send({ t: 'pong', ts: m.ts }); break;
-      case 'quality': if (Object.hasOwn(QUALITY, m.q)) this.setQuality(m.q); break;
+      case 'quality': if (Object.hasOwn(QUALITY, m.q)) { this.q = m.q; this.setQuality(); } break;
       case 'display': this.send({ t: 'showing', id: 'screen' }); break;
       case 'audio': this.setAudio(!!m.on); break;
       case 'chat':
@@ -190,6 +277,7 @@ class Viewer {
       clearTimeout(this.authTimer);
       this.authed = true; this.since = Date.now(); this.lastSeen = Date.now();
       this.name = String(m.name || 'Someone').slice(0, 60);
+      this.links = m.links === true; this.relay = this.links && m.relay === true;
       const s = videoTrack().getSettings();
       this.send({
         t: 'welcome', proof: proof(k, 'host', ctx), name: 'Shared screen', platform: 'web',
@@ -197,28 +285,37 @@ class Viewer {
         inputError: 'This screen is shared from a web browser: you can watch, but not control it.',
         displays: [{ id: 'screen', name: 'Shared screen', primary: true, w: s.width || 0, h: s.height || 0 }], cursor: { css: 'default' },
       });
-      await this.video?.replaceTrack(videoTrack()); // nothing is sent before the password is right
-      await this.setQuality('balanced');
+      placeAll(); // nothing is sent before the password is right
       this.send({ t: 'showing', id: 'screen' });
       notify('BeamDesk', `${this.name} is now watching your screen`);
       render();
     } finally { this.checking = false; }
   }
 
-  async setQuality(q) {
-    if (!this.video) return;
-    const { bitrate, height } = QUALITY[q];
+  /**
+   * Picture size and bitrate for a viewer this browser serves itself. Each one
+   * costs a separate encode, so with many of them each gets a smaller picture
+   * and the whole stays smooth. A viewer that passes it on gets the balanced
+   * setting, whatever it asked for, since others see what it receives.
+   */
+  async setQuality() {
+    if (!this.video || this.parent !== 'host') return;
+    const crowd = direct().length > DIRECT ? { bitrate: 6e6, height: 720 } : { bitrate: 25e6, height: 1080 };
+    const own = QUALITY[this.kids.size ? 'balanced' : this.q];
+    const bitrate = Math.min(own.bitrate, crowd.bitrate); const height = Math.min(own.height || Infinity, crowd.height);
     const p = this.video.getParameters();
     if (!p.encodings?.length) return;
     const h = videoTrack()?.getSettings().height || 0;
     p.degradationPreference = 'maintain-resolution';
-    Object.assign(p.encodings[0], { maxBitrate: bitrate, maxFramerate: 60, scaleResolutionDownBy: height && h > height ? h / height : 1 });
+    Object.assign(p.encodings[0], { maxBitrate: bitrate, maxFramerate: 60, scaleResolutionDownBy: h > height ? h / height : 1 });
     await this.video.setParameters(p).catch(() => {});
   }
   async setAudio(on) {
     const t = audioTrack();
     if (on && !t) { this.send({ t: 'notice', text: 'No sound is shared. Share a tab or the whole screen with "Share audio" ticked.' }); this.send({ t: 'audio-off' }); return; }
-    await this.audio?.replaceTrack(on ? t : null).catch(() => {});
+    this.soundOn = on;
+    // Newer viewers mute it themselves, and others may hear it through them: always sent.
+    if (!this.links && this.parent === 'host') await this.audio?.replaceTrack(on ? t : null).catch(() => {});
   }
 
   async onFileRequest(m) {
@@ -245,7 +342,13 @@ class Viewer {
     const quiet = now - this.lastSeen;
     if (quiet > DROP_AFTER) { this.close('The connection was lost'); return; }
     const lost = quiet > LOST_AFTER;
-    if (lost !== this.lost) { this.lost = lost; render(); }
+    if (lost !== this.lost) {
+      this.lost = lost;
+      // Those who get the picture through a viewer that went quiet get it from someone else.
+      if (lost && this.parent) takeOut(this); // and back in when it is heard from again
+      placeAll();
+      render();
+    }
   }
 
   close(reason) {
@@ -256,6 +359,8 @@ class Viewer {
     setTimeout(() => this.pc.close(), 150); // let the goodbye leave first
     sig?.send({ t: 'end', sid: this.sid });
     sessions.delete(this.sid);
+    takeOut(this);
+    placeAll();
     if (this.authed) {
       this.authed = false;
       addChat(null, `${this.name} disconnected`);

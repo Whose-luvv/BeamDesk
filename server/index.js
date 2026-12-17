@@ -169,6 +169,10 @@ function startServer(options = {}) {
     turnUsername: options.turnUsername || '',
     turnPassword: options.turnPassword || '',
     trustProxy: !!options.trustProxy,
+    // Connection attempts per network address and minute. High enough for a
+    // class or office behind one address to join a shared screen together;
+    // password guessing is stopped by the host's own lockout.
+    connectLimit: Number(options.connectLimit) || 200,
     ipHeader: String(options.ipHeader || '').toLowerCase(), // header in which the proxy names the client
     releaseToken: options.releaseToken || '',
     releaseRepo: /^[\w.-]+\/[\w.-]+$/.test(options.releaseRepo || '') ? options.releaseRepo : '',
@@ -193,7 +197,11 @@ function startServer(options = {}) {
   const shares = new Map(); // id -> { hash, ws, timer }
   const online = new Map(); // device id -> socket
   const sessions = new Map(); // sid -> { hostId, host, viewer, key, timer }
-  const connectLimit = new RateLimiter(30, 60_000);
+  // Viewer-to-viewer links: a viewer passes the picture on to another viewer of
+  // the same screen, so a browser can share with many people. Only the host
+  // that both belong to can create one.
+  const links = new Map(); // lid -> { p: parent sid, c: child sid }
+  const connectLimit = new RateLimiter(opts.connectLimit, 60_000);
   const registerLimit = new RateLimiter(60, 60_000);
   const newIdLimit = new RateLimiter(20, 3600_000);
   const shareLimit = new RateLimiter(60, 3600_000);
@@ -202,14 +210,22 @@ function startServer(options = {}) {
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
   const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 
-  const endSession = (sid, reason) => {
+  const endSession = (sid, reason, extra = {}) => {
     const s = sessions.get(sid);
     if (!s) return;
     clearTimeout(s.timer);
     sessions.delete(sid);
-    send(s.host, { t: 'ended', sid, reason });
-    send(s.viewer, { t: 'ended', sid, reason });
+    for (const [lid, l] of links) if (l.p === sid || l.c === sid) closeLink(lid);
+    send(s.host, { t: 'ended', sid, reason, ...extra });
+    send(s.viewer, { t: 'ended', sid, reason, ...extra });
   };
+
+  function closeLink(lid) {
+    const l = links.get(lid);
+    if (!l) return;
+    links.delete(lid);
+    for (const sid of [l.p, l.c]) send(sessions.get(sid)?.viewer, { t: 'unlinked', lid });
+  }
 
   const newId = () => {
     for (;;) {
@@ -293,10 +309,36 @@ function startServer(options = {}) {
       if (ws === s.viewer) send(s.host, { t: 'signal', sid: s.sid, data: m.data });
       else if (ws === s.host) send(s.viewer, { t: 'signal', sid: s.sid, data: m.data });
     },
+    // The host asks viewer `parent` to pass its picture on to viewer `child`.
+    link(ws, m) {
+      const p = sessions.get(m.parent); const c = sessions.get(m.child);
+      if (!p || !c || p === c || p.host !== ws || c.host !== ws) return send(ws, { t: 'error', code: 'bad-request' });
+      let given = 0;
+      for (const [lid, l] of links) { if (l.c === c.sid) closeLink(lid); else if (l.p === p.sid) given++; }
+      if (given >= 8) return send(ws, { t: 'error', code: 'bad-request' });
+      const lid = crypto.randomUUID();
+      links.set(lid, { p: p.sid, c: c.sid });
+      const ice = iceServers(opts, lid.slice(0, 8));
+      send(p.viewer, { t: 'link', lid, give: true, ice });
+      send(c.viewer, { t: 'link', lid, give: false, ice });
+    },
+    unlink(ws, m) {
+      for (const [lid, l] of links) if (l.c === m.child && sessions.get(l.c)?.host === ws) closeLink(lid);
+    },
+    lsignal(ws, m) {
+      const l = links.get(m.lid);
+      const p = l && sessions.get(l.p); const c = l && sessions.get(l.c);
+      if (!p || !c) return;
+      if (ws === p.viewer) send(c.viewer, { t: 'lsignal', lid: m.lid, data: m.data });
+      else if (ws === c.viewer) send(p.viewer, { t: 'lsignal', lid: m.lid, data: m.data });
+    },
     ping() {}, // keeps hosts that sleep without traffic awake
     end(ws, m) {
       const s = sessions.get(m.sid);
-      if (s && (ws === s.viewer || ws === s.host)) endSession(s.sid, 'closed');
+      if (!s || (ws !== s.viewer && ws !== s.host)) return;
+      // A host that already has as many people as it takes says so, and how many that is.
+      if (ws === s.host && m.reason === 'full') return endSession(s.sid, 'full', Number.isInteger(m.max) && m.max > 0 && m.max < 1000 ? { max: m.max } : {});
+      endSession(s.sid, 'closed');
     },
   };
 
