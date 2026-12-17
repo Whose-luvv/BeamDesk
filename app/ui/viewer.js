@@ -95,7 +95,10 @@ function welcome(m) {
 }
 function setAllowed(a) {
   allowed = a;
+  // A watch-only screen (shared from a browser) gets no buttons for input.
   $('keys-button').hidden = !a.control; $('sound').hidden = !a.audio; $('files-toggle').hidden = !a.files;
+  $('view-only-row').hidden = !a.control;
+  if (!a.control) { touch.setKeyboard(false); $('keyboard').hidden = true; }
   if (!a.files && !$('files').hidden) showPanel(null);
   applyCursor();
 }
@@ -257,11 +260,27 @@ document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu, 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.closest('.menu, [data-menu]')) { openMenu(null); stage.focus(); } });
 
 // --- touch ---
-setupTouch({
-  stage, view, canControl, softkeys: $('softkeys'), softInput: $('soft-input'), keyboardButton: $('keyboard'),
+const touch = setupTouch({
+  stage, view, canControl, mayControl: () => !!allowed.control, softkeys: $('softkeys'), softInput: $('soft-input'), keyboardButton: $('keyboard'),
   move: (x, y) => { session.move(x, y); showGhost({ x, y }); }, button: (b, d, x, y) => session.button(b, d, x, y), wheel: (dx, dy, x, y) => session.wheel(dx, dy, x, y),
   key: (c, d) => session.key(c, d), text: (s) => session.send({ t: 'text', s }), setView,
 });
+
+// A way to close the phone keyboard from any text box: many phones have no key for it.
+const coarse = matchMedia('(pointer: coarse)');
+const typing = (e) => e && e !== $('soft-input') && (e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !['checkbox', 'file', 'button', 'submit'].includes(e.type)));
+function placeDown() {
+  const b = $('kb-down');
+  b.hidden = !(coarse.matches && typing(document.activeElement));
+  if (b.hidden) return;
+  // Just above the text box, so it covers neither the box nor its buttons.
+  const r = document.activeElement.getBoundingClientRect();
+  b.style.top = `${r.top > 70 ? r.top - 58 : r.bottom + 10}px`;
+}
+document.addEventListener('focusin', placeDown); document.addEventListener('focusout', () => setTimeout(placeDown, 50));
+window.visualViewport?.addEventListener('resize', placeDown);
+$('kb-down').addEventListener('pointerdown', (e) => e.preventDefault()); // the text box keeps focus until the click
+$('kb-down').onclick = () => { document.activeElement?.blur(); placeDown(); };
 
 // --- clipboard ---
 let lastClip = null;

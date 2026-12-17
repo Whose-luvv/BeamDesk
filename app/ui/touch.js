@@ -3,7 +3,7 @@
 //   two-finger tap or long press right-clicks, two fingers scroll, pinch zooms.
 const SOFT = [['Esc', 'Escape'], ['Tab', 'Tab'], ['Ctrl', 'ControlLeft', 1], ['Alt', 'AltLeft', 1], ['Shift', 'ShiftLeft', 1], ['Win', 'MetaLeft', 1], ['←', 'ArrowLeft'], ['↑', 'ArrowUp'], ['↓', 'ArrowDown'], ['→', 'ArrowRight'], ['Del', 'Delete'], ['Home', 'Home'], ['End', 'End'], ['PgUp', 'PageUp'], ['PgDn', 'PageDown']];
 
-export function setupTouch({ stage, view, canControl, softkeys, softInput, keyboardButton, move, button, wheel, key, text, setView }) {
+export function setupTouch({ stage, view, canControl, mayControl, softkeys, softInput, keyboardButton, move, button, wheel, key, text, setView }) {
   const fingers = new Map();
   let px = 0.5; let py = 0.5; // the remote pointer, 0..1
   let start = 0; let travelled = 0; let most = 0; let lastTap = 0; let dragging = false; let gesture = null; let hold = null;
@@ -13,7 +13,7 @@ export function setupTouch({ stage, view, canControl, softkeys, softInput, keybo
   stage.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return;
     e.preventDefault();
-    keyboardButton.hidden = false;
+    keyboardButton.hidden = !mayControl();
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (e.isTrusted) stage.setPointerCapture(e.pointerId);
     most = Math.max(most, fingers.size);
@@ -72,11 +72,19 @@ export function setupTouch({ stage, view, canControl, softkeys, softInput, keybo
     };
     softkeys.append(b);
   }
-  keyboardButton.onclick = () => {
-    const open = softkeys.hidden;
+  const setKeyboard = (open) => {
+    if (open === !softkeys.hidden) return;
     softkeys.hidden = !open; keyboardButton.setAttribute('aria-pressed', String(open));
     if (open) { softInput.value = ' '; softInput.focus(); } else { releaseSticky(); softInput.blur(); }
   };
+  keyboardButton.onclick = () => setKeyboard(softkeys.hidden);
+  // The phone's own keyboard often has no key to close it: this arrow does.
+  const down = document.createElement('button');
+  down.className = 'down'; down.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  down.setAttribute('aria-label', 'Hide the keyboard'); down.title = 'Hide the keyboard';
+  down.addEventListener('pointerdown', (e) => e.preventDefault());
+  down.onclick = () => setKeyboard(false);
+  softkeys.prepend(down);
   // Phones report text, not keys. One character always stays in the field so
   // that Backspace has something to delete.
   let composing = false;
@@ -92,4 +100,5 @@ export function setupTouch({ stage, view, canControl, softkeys, softInput, keybo
     }
     e.preventDefault();
   });
+  return { setKeyboard };
 }

@@ -41,7 +41,7 @@
     <option value="balanced">Original quality</option><option value="sharp">Lossless-like, more data</option><option value="speed">Fastest, for slow connections</option>
   </select>
   <b>Options</b>
-  <label class="row"><input type="checkbox" id="view-only"> View only, send no input</label>
+  <label id="view-only-row" class="row"><input type="checkbox" id="view-only"> View only, send no input</label>
   <label class="row"><input type="checkbox" id="smooth" checked> Smooth scaling</label>
   <button id="screenshot">Save a screenshot</button>
 </div>
@@ -65,6 +65,7 @@
   <p id="notice" role="status" hidden></p>
   <p id="drop" hidden>Drop to copy to the remote computer</p>
 </div>
+<button id="kb-down" hidden aria-label="Hide the keyboard" title="Hide the keyboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <div id="softkeys" hidden><textarea id="soft-input" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type here"></textarea></div>
 <aside id="files" hidden aria-label="Files">
   <div class="row"><h2 class="grow">Remote files</h2><button id="upload" class="primary">Upload</button><input id="upload-input" type="file" multiple hidden></div>
