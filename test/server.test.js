@@ -89,6 +89,22 @@ test('viewers of a shared screen pass the picture on, only as the host sets it u
   const e = await join(); tab.send({ t: 'end', sid: e.sid, reason: 'full', max: 150 }); const m = await e.next('ended'); assert.equal(m.reason, 'full'); assert.equal(m.max, 150);
   const f = await join(); tab.send({ t: 'end', sid: f.sid, reason: 'full', max: 'lots' }); const n = await f.next('ended'); assert.equal(n.reason, 'full'); assert.equal(n.max, undefined);
 });
+test('feedback from the website is checked, limited and handed on', async (t) => {
+  const got = []; const s = await setup(t, { onFeedback: (f) => { got.push(f); } });
+  const post = (body, type = 'application/json') => fetch(`http://127.0.0.1:${s.port}/feedback`, { method: 'POST', headers: { 'content-type': type }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  assert.equal((await post({ message: 'hi there' }, 'text/plain')).status, 415);
+  assert.equal((await post('{nope')).status, 400);
+  assert.equal((await post({ message: ' ' })).status, 400);
+  assert.equal((await post({ message: 'works great', email: 'not an address' })).status, 400);
+  const r = await post({ message: 'Works great!', topic: 'praise', rating: 5, name: 'Ana', email: 'ana@example.com', page: '/share', extra: 'x' });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { ok: true });
+  assert.equal(got.length, 1); assert.equal(got[0].message, 'Works great!'); assert.equal(got[0].rating, 5); assert.equal(got[0].topic, 'praise'); assert.equal(got[0].extra, undefined);
+  assert.equal((await post({ message: 'spam spam', website: 'http://x' })).status, 200); assert.equal(got.length, 1); // the hidden field: dropped quietly
+  assert.equal((await post({ message: 'x'.repeat(20000) })).status, 413);
+  for (let i = 0; i < 4; i++) assert.equal((await post({ message: `more ${i}` })).status, 200);
+  assert.equal((await post({ message: 'one too many' })).status, 429); assert.equal(got.length, 5); // 5 an hour from one address
+  assert.equal((await fetch(`http://127.0.0.1:${s.port}/site/footer.js`)).status, 200);
+});
 test('the share page is served', async (t) => {
   const s = await setup(t); const get = (p) => fetch(`http://127.0.0.1:${s.port}${p}`);
   for (const p of ['/share', '/site/share.js', '/shared/transfer.js']) assert.equal((await get(p)).status, 200, p);

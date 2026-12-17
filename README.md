@@ -93,6 +93,11 @@ Copy them to `downloads/` and the website offers them. Put your server address i
 | Ctrl+Alt+Plus / Minus | Zoom |
 | Ctrl+Alt+V | View only |
 
+## Website footer and feedback
+
+- Social media links: fill in the addresses in the `SOCIAL` list at the top of `server/site/footer.js`. An icon with an empty address is shown dimmed and does nothing.
+- The **Send feedback** form posts to `/feedback`. The server checks it (a message is required, the e-mail address is optional), allows 5 messages an hour from one network address, and for now writes each message to the server log (in Render: **Logs**, lines starting with `Feedback:`). To have it e-mailed instead, pass `onFeedback` to `startServer` once SMTP is set up.
+
 ## Security
 
 - Passwords are never sent. Both sides prove that they know it, tied to the encryption keys of the connection, so even a dishonest server cannot listen in.
@@ -111,6 +116,7 @@ Copy them to `downloads/` and the website offers them. Put your server address i
 | `app/ui/viewer.js`, `view.js`, `touch.js` | The viewer, also used by browsers and phones |
 | `app/ui/shared/` | Connection, login and file transfer |
 | `server/site/share.js` | Sharing a screen from the browser; who passes the picture to whom |
+| `server/site/footer.js` | Footer, social media links and the feedback form |
 | `app/ui/shared/relay.js` | A viewer passing the picture on to another viewer |
 
 `npm test` runs the unit tests.

@@ -130,6 +130,36 @@ function sendDownload(dir, name, req, res) {
   });
 }
 
+const FEEDBACK_TOPICS = ['idea', 'problem', 'question', 'praise', 'other'];
+/**
+ * Feedback from the website's form. Checked, then handed to opts.onFeedback
+ * (e-mail later); until then it is written to the server log.
+ */
+function receiveFeedback(req, res, opts, ip) {
+  const reply = (code, body) => res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+  if (!String(req.headers['content-type'] || '').startsWith('application/json')) return reply(415, { error: 'Send JSON.' });
+  let size = 0; const parts = [];
+  req.on('data', (c) => { size += c.length; if (size > 16_384) { reply(413, { error: 'That message is too long.' }); req.destroy(); } else parts.push(c); });
+  req.on('end', () => {
+    if (res.headersSent) return;
+    let m;
+    try { m = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return reply(400, { error: 'That did not arrive in one piece. Try again.' }); }
+    const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const fb = {
+      topic: FEEDBACK_TOPICS.includes(m?.topic) ? m.topic : 'other',
+      rating: Number.isInteger(m?.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : null,
+      name: text(m?.name, 100), email: text(m?.email, 200), message: text(m?.message, 4000),
+      page: text(m?.page, 200), at: new Date().toISOString(),
+    };
+    if (fb.message.length < 3) return reply(400, { error: 'Write a few words first.' });
+    if (fb.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fb.email)) return reply(400, { error: 'That e-mail address does not look right.' });
+    if (m?.website) return reply(200, { ok: true }); // a field people never see: only robots fill it in
+    if (!opts.feedbackLimit.allow(ip)) return reply(429, { error: 'Too many messages from your network. Try again in an hour.' });
+    Promise.resolve(opts.onFeedback ? opts.onFeedback(fb) : opts.log(`Feedback: ${JSON.stringify(fb)}`))
+      .then(() => reply(200, { ok: true }), () => reply(502, { error: 'Your message could not be delivered. Try again later.' }));
+  });
+}
+
 function serveStatic(req, res, opts) {
   let name;
   try { name = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
@@ -178,6 +208,7 @@ function startServer(options = {}) {
     releaseRepo: /^[\w.-]+\/[\w.-]+$/.test(options.releaseRepo || '') ? options.releaseRepo : '',
     downloadsDir: options.downloadsDir || path.join(__dirname, '..', 'downloads'),
     log: options.log || (() => {}),
+    onFeedback: options.onFeedback, // (feedback) => Promise: e-mail it, once SMTP is set up
   };
 
   let devices = {}; // id -> sha256(token)
@@ -206,7 +237,16 @@ function startServer(options = {}) {
   const newIdLimit = new RateLimiter(20, 3600_000);
   const shareLimit = new RateLimiter(60, 3600_000);
 
-  const server = http.createServer((req, res) => serveStatic(req, res, opts));
+  opts.feedbackLimit = new RateLimiter(5, 3600_000);
+  const clientIp = (req) => {
+    const fwd = opts.trustProxy && req.headers['x-forwarded-for'];
+    const named = opts.ipHeader && req.headers[opts.ipHeader];
+    return named ? String(named) : fwd ? String(fwd).split(',').pop().trim() : req.socket.remoteAddress;
+  };
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/feedback') return receiveFeedback(req, res, opts, clientIp(req));
+    serveStatic(req, res, opts);
+  });
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
   const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 
@@ -361,9 +401,7 @@ function startServer(options = {}) {
   }
 
   wss.on('connection', (ws, req) => {
-    const fwd = opts.trustProxy && req.headers['x-forwarded-for'];
-    const named = opts.ipHeader && req.headers[opts.ipHeader];
-    ws.ip = named ? String(named) : fwd ? String(fwd).split(',').pop().trim() : req.socket.remoteAddress;
+    ws.ip = clientIp(req);
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
     ws.on('error', () => {});
@@ -388,7 +426,7 @@ function startServer(options = {}) {
       ws.alive = false;
       ws.ping();
     }
-    for (const l of [connectLimit, registerLimit, newIdLimit, shareLimit]) l.sweep();
+    for (const l of [connectLimit, registerLimit, newIdLimit, shareLimit, opts.feedbackLimit]) l.sweep();
   }, 15_000);
   beat.unref();
 

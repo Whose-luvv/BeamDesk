@@ -5,7 +5,7 @@ body > header { display: flex; justify-content: space-between; align-items: cent
 a { color: inherit; text-underline-offset: 3px; }
 nav { display: flex; gap: 4px; font-size: 15px; font-weight: 500; white-space: nowrap; }
 nav a { text-decoration: none; padding: 8px 14px; border-radius: 99px; transition: background-color .15s, color .15s; } nav a:hover { background: var(--fill-hover); }
-nav a:last-child { background: var(--accent); color: var(--accent-ink); } nav a:last-child:hover { background: var(--accent-hover); }
+header nav a:last-child { background: var(--accent); color: var(--accent-ink); } header nav a:last-child:hover { background: var(--accent-hover); }
 
 h1 { font-size: clamp(42px, 5.6vw, 68px); font-weight: 700; line-height: 1; letter-spacing: -.045em; text-wrap: balance; }
 h2 { font-size: clamp(30px, 4vw, 42px); letter-spacing: -.035em; line-height: 1.1; margin-bottom: 10px; text-wrap: balance; } h3 { font-size: 18px; margin: 28px 0 4px; letter-spacing: -.015em; }
@@ -83,3 +83,71 @@ button.big { padding: 16px 30px; font-size: 18px; }
 #log { max-height: 260px; overflow-y: auto; margin-bottom: 10px; } #log p.note { align-self: center; color: var(--soft); font-size: 14px; background: none; }
 #say { gap: 8px; }
 @media (max-width: 860px) { .share-grid, .facts { grid-template-columns: minmax(0, 1fr); } .facts { gap: 24px; } }
+
+/* Footer, on every page */
+.site-footer { background: var(--bg); color: var(--ink); border-top: 1px solid var(--line); padding: 64px var(--side) 28px; font-size: 15px; }
+.site-footer h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); margin: 0 0 14px; }
+.foot-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 48px; padding-bottom: 48px; border-bottom: 1px solid var(--line); }
+.foot-brand .brand { font-size: 23px; } .foot-brand .mark { width: 34px; height: 34px; }
+.foot-brand p { color: var(--soft); margin: 14px 0 0; max-width: 26em; }
+.foot-links { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; white-space: normal; font-size: 15px; }
+.foot-links div { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.foot-links a, .foot-links .link { color: var(--ink); text-decoration: none; padding: 0; border-radius: 0; background: none; font: inherit; font-weight: 400; opacity: .82; transition: opacity .15s; }
+.foot-links a:hover, .foot-links .link:hover { opacity: 1; text-decoration: underline; background: none; }
+.foot-cta { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; }
+.foot-cta h2 { font-size: 20px; letter-spacing: -.02em; text-transform: none; color: var(--ink); margin-bottom: 6px; }
+.foot-cta p { color: var(--soft); margin: 0 0 18px; }
+.foot-bottom { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-top: 24px; color: var(--soft); font-size: 14px; flex-wrap: wrap; }
+.foot-bottom p { margin: 0; }
+.social { list-style: none; display: flex; gap: 8px; margin: 0; padding: 0; }
+.social li { margin: 0; }
+.social a, .social span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); color: var(--ink); transition: background-color .15s, color .15s, transform .2s var(--ease), border-color .15s; }
+.social svg { width: 19px; height: 19px; }
+.social a:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); transform: translateY(-2px); }
+.social a:focus-visible, .foot-links :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.social .soon { opacity: .4; cursor: default; }
+@media (max-width: 860px) { .foot-top { grid-template-columns: minmax(0, 1fr); gap: 36px; } }
+@media (max-width: 480px) { .site-footer { padding-top: 48px; } .foot-bottom { flex-direction: column-reverse; align-items: flex-start; } }
+
+/* Feedback form */
+.feedback { width: min(560px, calc(100vw - 24px)); padding: 0; }
+.feedback form, .fb-done { padding: 26px 28px 24px; display: flex; flex-direction: column; gap: 16px; }
+.feedback form[hidden], .fb-done[hidden] { display: none; }
+.fb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.feedback h2 { font-size: 26px; margin: 0; letter-spacing: -.03em; }
+.feedback p { margin: 0; }
+.feedback fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.feedback legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.fb-close { font-size: 18px; line-height: 1; padding: 8px 11px; border-radius: 99px; }
+.fb-topics { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-topics legend { width: 100%; }
+.fb-topics label { position: relative; }
+.fb-topics input { position: absolute; opacity: 0; pointer-events: none; }
+.fb-topics span { display: inline-block; padding: 8px 14px; border-radius: 99px; background: var(--fill); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color .15s, color .15s; }
+.fb-topics span:hover { background: var(--fill-hover); }
+.fb-topics input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.fb-topics input:focus-visible + span, .stars input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 2px; }
+.stars { display: inline-flex; flex-direction: row-reverse; gap: 2px; }
+.stars input { position: absolute; opacity: 0; pointer-events: none; }
+.stars label { font-size: 30px; line-height: 1; padding: 2px 3px; color: var(--line); cursor: pointer; border-radius: 6px; transition: color .12s, transform .15s var(--ease); }
+.stars label:hover, .stars label:hover ~ label, .stars input:checked ~ label { color: var(--ink); }
+.stars label:active { transform: scale(.85); }
+.fb-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14.5px; position: relative; }
+.fb-field .soft { font-weight: 400; }
+.fb-field textarea { width: 100%; resize: vertical; min-height: 120px; border: 2px solid transparent; background: var(--fill); border-radius: var(--r); padding: 10px 12px; font-weight: 400; transition: border-color .15s; }
+.fb-field textarea:focus { outline: none; border-color: var(--ink); }
+.fb-field textarea::placeholder { color: var(--soft); }
+.fb-field input { font-weight: 400; }
+.feedback .bad, .feedback .bad:focus { border-color: var(--bad); color: inherit; }
+.fb-count { align-self: flex-end; color: var(--soft); font-weight: 400; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.fb-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fb-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.fb-error { color: var(--bad); font-weight: 500; font-size: 14.5px; } .fb-error:empty { display: none; }
+.fb-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+.fb-actions button { padding: 12px 20px; }
+.fb-done { align-items: center; text-align: center; padding-block: 44px 30px; }
+.fb-done .primary { margin-top: 10px; padding: 12px 28px; }
+.fb-tick { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; animation: pop .4s var(--ease); }
+.fb-tick svg { width: 32px; height: 32px; fill: none; stroke: var(--accent-ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .45s .2s var(--ease) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@media (max-width: 520px) { .fb-two { grid-template-columns: 1fr; } .feedback form, .fb-done { padding: 22px 18px 0; } .fb-done { padding-bottom: 22px; } .fb-actions { position: sticky; bottom: 0; background: var(--card); margin: 0 -18px; padding: 12px 18px 18px; border-top: 1px solid var(--line); } .fb-actions button { flex: 1; } }
