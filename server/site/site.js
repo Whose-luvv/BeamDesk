@@ -37,7 +37,8 @@ const commands = {
   installed: `cp "$(xdg-user-dir DOWNLOAD)/${deb}" /tmp/\n${install}\n${start}`,
   get, install, start,
   check: files.ubuntu ? `echo "${files.ubuntu.sha256}  /tmp/${deb}" | sha256sum -c` : '',
-  status: 'systemctl --user status beamdesk', remove: 'sudo apt remove beamdesk', address: server,
+  status: 'systemctl --user status beamdesk', address: server,
+  uninstall: 'systemctl --user disable --now beamdesk.service 2>/dev/null\nsudo apt remove --purge -y beamdesk\nrm -rf ~/.config/beamdesk',
 };
 for (const pre of document.querySelectorAll('[data-cmd]')) {
   const text = commands[pre.dataset.cmd];

@@ -20,10 +20,21 @@ Start it with `npm run server` (or `node server/index.js`).
 | `RELEASE_REPO` | none | `owner/repo` whose newest GitHub release supplies installers missing from `downloads/` |
 | `RELEASE_TOKEN` | none | Token to read releases of a private repo |
 | `DOWNLOADS_DIR` | `./downloads` | Installer folder |
+| `FEEDBACK_TO` | `lavsingh1612business@gmail.com` | Where feedback-form messages are e-mailed |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | none | An SMTP account used to send feedback mail (`mailFeedback()`); without these, feedback is only logged, as before |
 
 Options only for code (`startServer({...})`): `connectLimit` (default 200),
 `onFeedback(feedback) => Promise` (where feedback goes; default: the log),
 `log`.
+
+## Feedback e-mail (`mailFeedback()` in `main()`)
+
+Once `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` are set (Render dashboard env
+vars, `sync: false` in `render.yaml` — never in code or git), every accepted
+feedback message is e-mailed via `nodemailer` to `FEEDBACK_TO`, `from` the
+SMTP account, with the visitor's own address (if given) as `replyTo` so a
+reply goes straight to them. A send failure makes the form show "could not be
+delivered"; it still only logs feedback locally when SMTP is not configured.
 
 ## State (all in memory except `devices`)
 

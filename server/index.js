@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { WebSocketServer } = require('ws');
+const nodemailer = require('nodemailer');
 
 const UI_DIR = path.join(__dirname, '..', 'app', 'ui');
 const NOBLE_DIR = path.join(path.dirname(require.resolve('@noble/hashes/utils.js')));
@@ -456,6 +457,21 @@ function startServer(options = {}) {
   });
 }
 
+// Builds the feedback e-mailer from SMTP_* env vars, or null until they are set
+// (the form then just writes to the log, as before). Credentials live only in
+// Render's dashboard env vars, never in code.
+function mailFeedback(env) {
+  if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS) return null;
+  const port = Number(env.SMTP_PORT || 587);
+  const transport = nodemailer.createTransport({ host: env.SMTP_HOST, port, secure: port === 465, auth: { user: env.SMTP_USER, pass: env.SMTP_PASS } });
+  const to = env.FEEDBACK_TO || 'lavsingh1612business@gmail.com';
+  return (fb) => transport.sendMail({
+    from: env.SMTP_USER, to, replyTo: fb.email || undefined,
+    subject: `BeamDesk feedback: ${fb.topic}${fb.rating ? ` (${fb.rating}/5)` : ''}`,
+    text: `${fb.message}\n\n— ${fb.name || 'Anonymous'}${fb.email ? ` <${fb.email}>` : ''}\nPage: ${fb.page}\nAt: ${fb.at}`,
+  }).then(() => {});
+}
+
 function main() {
   const env = process.env;
   startServer({
@@ -472,6 +488,7 @@ function main() {
     releaseRepo: env.RELEASE_REPO,
     releaseToken: env.RELEASE_TOKEN,
     downloadsDir: env.DOWNLOADS_DIR,
+    onFeedback: mailFeedback(env),
     log: console.log,
   }).then((s) => {
     for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => s.close().then(() => process.exit(0)));

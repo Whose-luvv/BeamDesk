@@ -27,3 +27,14 @@ services:
         sync: false
       - key: TURN_PASSWORD
         sync: false
+      # E-mails the feedback form's messages instead of only logging them.
+      - key: FEEDBACK_TO
+        value: lavsingh1612business@gmail.com
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
