@@ -3,10 +3,11 @@
 // AdSense's own policies forbid its ads inside a software application; doing
 // it anyway risks the whole AdSense account, not just this one placement.
 //
-// AD_SLOTS still needs real ad-unit IDs from the AdSense dashboard (Ads > By
-// ad unit); until then the publisher ID alone is not enough for an ad to show.
+// One ad unit, reused for every placement. Create separate ones later
+// (Ads > By ad unit) if you ever want to compare how each page performs.
 export const ADSENSE_CLIENT = 'ca-pub-3001567158099790';
-export const AD_SLOTS = { home: '0000000000', share: '0000000000', viewer: '0000000000' };
+const SLOT = '2445046847';
+export const AD_SLOTS = { home: SLOT, share: SLOT, viewer: SLOT };
 
 export function isAppShell() {
   return Boolean(window.native) // the desktop app's viewer/home window (preload-*.js)
