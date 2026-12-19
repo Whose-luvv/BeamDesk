@@ -120,3 +120,5 @@ Copy them to `downloads/` and the website offers them. Put your server address i
 | `app/ui/shared/relay.js` | A viewer passing the picture on to another viewer |
 
 `npm test` runs the unit tests.
+
+For developers: the full project handbook is in [`claude/`](claude/README.md). Start there before changing anything.

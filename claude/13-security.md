@@ -1,0 +1,71 @@
+# 13. Security
+
+## Model
+
+- **The server is not trusted with content.** It introduces devices and relays
+  handshake messages. All media and data channels are encrypted end to end by
+  WebRTC (DTLS-SRTP).
+- **Passwords never leave a device.** Both sides prove they know the password
+  with an HMAC over both DTLS certificate fingerprints and fresh nonces. If
+  the server (or anyone) sits in the middle with its own certificates, the
+  fingerprints differ and the proof fails ("could not prove its identity").
+  Code: `app/ui/shared/auth.js`, `host.js` `authenticate`, `session.js`
+  `login` / `welcome`.
+- **Nothing is sent before the password is right.** The host attaches the
+  screen only after `welcome`.
+- **IDs belong to tokens.** A device proves its ID with a random token; the
+  server stores only `sha256(token)`.
+
+## Protections in place
+
+| Threat | Protection |
+| --- | --- |
+| Password guessing | Host lockout: after 5 misses 1 min, doubling up to 1 h; one-time passwords change after each session; scrypt N=2^15 |
+| Weak permanent password | At least 10 characters |
+| Stolen settings file | Secrets sealed with the OS keychain (`safeStorage`); file mode 600 |
+| Someone else claiming an ID | Token check; share IDs cannot become device IDs and vice versa |
+| Session hijack after a network change | `resume` needs the session key |
+| Strangers injecting signals or links | Server relays only between the two sockets of a session or link; only the host can create links |
+| Flooding | Per-address limits on connect, register, new IDs, shares, feedback; 256 KB WebSocket messages; 16 KB feedback |
+| Path traversal on the website | Every file path must stay inside its root; unknown extensions 404 |
+| Web content tricks | Strict CSP `default-src 'self'`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer` |
+| Desktop app windows loading foreign content | Permissions only for `app://beamdesk`; IPC handlers check the calling window |
+| Feedback robots | Hidden trap field |
+| TURN relay abused to reach the server's network | `turnserver.conf` denies private address ranges; credentials expire after 12 h |
+| Visitors doing too much | Host settings: allow control, clipboard, files, sound; ask before connecting; host sees who is connected and can disconnect them |
+
+## Known weaknesses and accepted risks
+
+- **Browser share relay tree:** a viewer that forwards the picture could change
+  what the viewers below it see (they cannot detect it). Everyone in the tree
+  knows the password. Documented to users in the README.
+- **Linux main window runs without Chromium's renderer sandbox** for the fast
+  native capture (koffi in the window process).
+- **Clear-text HTTP** is allowed in the Android app for home-network servers;
+  session content is still encrypted end to end.
+- **No TURN** on the live server: not a security issue, but some users cannot
+  connect.
+- **Windows:** cannot control administrator windows or the secure desktop
+  (Ctrl+Alt+Del, UAC prompts); Windows forbids it for normal programs.
+- **Feedback e-mails and names** end up in the server log until SMTP is set up;
+  treat Render logs as personal data.
+
+## Secrets: where they are and where they must never be
+
+| Secret | Lives in | Never |
+| --- | --- | --- |
+| Android signing key + password | `android/keys/` (git-ignored) | in git, in chat, on GitHub |
+| Self-hosting `.env` (TURN secret) | `deploy/.env` (git-ignored) | in git |
+| `RELEASE_TOKEN`, TURN logins on Render | Render dashboard env vars | in `render.yaml` or code |
+| GitHub tokens used for pushing | only in a credential helper or env var at push time | in files, remotes, git config, commits |
+| Users' device tokens and keys | each device's settings file | sent anywhere but the server (token) |
+
+**Action needed:** a GitHub personal access token with broad rights was shared
+in chat during development and used for pushes. It should be deleted in
+GitHub → Settings → Developer settings → Personal access tokens, and replaced
+by a fine-grained token limited to this repository (contents read/write).
+
+## Reporting
+
+There is no security contact yet. Once SMTP is set up, the feedback form can
+take reports; a `SECURITY.md` with a contact address would be better.

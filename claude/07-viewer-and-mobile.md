@@ -1,0 +1,100 @@
+# 7. The viewer, phones and tablets
+
+One viewer (`app/ui/viewer.html` + `viewer.js`) serves every client: desktop
+app windows, any browser at `/viewer.html`, the Android app and the iPhone
+home-screen app. Connection logic without UI lives in
+`app/ui/shared/session.js` (`ViewerSession`).
+
+## Opening it
+
+- Browser: `/viewer.html#<ID>` opens straight to the password screen (used by
+  the website's "Connect" box and the share page's "Copy link").
+- Desktop app: the home window opens a viewer window with the ID, a label and
+  possibly a remembered password (`window.native.params()`).
+- Without an ID it asks for one.
+
+## Toolbar
+
+Peer name · display picker · **View** menu · **Keys** menu · Keyboard (phones)
+· Sound · Files · Chat · Full screen · ping (click for stats) · Disconnect.
+
+Buttons hide themselves when not allowed. For a screen shared from a browser
+(watch only) only View, Chat, Full screen, ping and Disconnect remain, plus
+Sound if the sharer shares sound. This follows the host's `allowed`
+permissions (`setAllowed()` in `viewer.js`).
+
+### View menu
+Fit, original size, zoom steps (25 % to 500 %), stretch; quality
+("Original quality" = `balanced`, "Lossless-like" = `sharp`, "Fastest" =
+`speed`); view only; smooth scaling; screenshot.
+
+### Keys menu
+Ctrl+Alt+Del, Ctrl+Shift+Esc, Alt+Tab, Alt+F4, Print Screen, Win key combos,
+F1–F12, "type the clipboard" and more (`viewer.js`, near the `combos` list).
+
+### Shortcuts (handled locally, never sent)
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+Alt+F | Full screen. In full screen, keyboard lock sends Alt+Tab and the Windows key to the remote computer |
+| Ctrl+Alt+0 / 1 | Fit / original size |
+| Ctrl+Alt+Plus / Minus | Zoom |
+| Ctrl+Alt+V | View only on/off |
+
+### Stats panel
+Path (direct or via relay), round trip, receive + decode time, decode time,
+frame rate, bitrate, picture size, codec, packets lost. For browser shares
+also "Passed on by N other viewers" and "Passing it on to N viewers".
+
+## Ping
+
+The viewer sends `ping` every 250 ms over the control channel; the host
+answers with `pong`. The number on the toolbar is that round trip, so it also
+shows when the host is overloaded. It is not the server's ping.
+
+## Mouse pointer
+
+The pointer is drawn locally by the viewer in the shape the host reports
+(`cursor` message), so it never lags. The host's own picture does not contain
+the pointer on Linux; on Windows and macOS it does and trails slightly.
+
+## Phones and tablets (`app/ui/touch.js`)
+
+The screen works like a laptop trackpad:
+
+- one finger moves the pointer, tap clicks
+- double tap and hold drags
+- two-finger tap or long press right-clicks
+- two fingers scroll, pinch zooms
+
+The **Keyboard** button opens the phone keyboard plus a key row (Esc, Tab,
+Ctrl, Alt, Shift, Win, arrows, Del, Home, End, PgUp, PgDn; modifiers stay
+pressed until the next key). The key row starts with a **⌄ arrow** that closes
+the keyboard, and on touch screens a round ⌄ button floats above any text box
+being typed in (chat, password, ID). Android phones have no own button to drop
+the keyboard, which is why these exist. On watch-only screens the Keyboard
+button never appears.
+
+## Android app (`android/`)
+
+- A WebView wrapper, package `app.beamdesk`, Android 10 or newer.
+- Opens `<server>/viewer.html`; the default server is
+  `https://beamdesk-7v2r.onrender.com`. If it cannot load, it asks for a server
+  address (same address rules as the desktop app) and remembers it.
+- Because the pages come from the server, **every viewer change reaches
+  Android users at once**, without a new APK. Only changes to the Java wrapper
+  need a new APK.
+- Clear-text HTTP is allowed for home-network servers; sessions are encrypted
+  end to end anyway.
+
+## iPhone and iPad
+
+No App Store app. Open the website in **Safari**, go to the viewer, Share →
+"Add to Home Screen". `manifest.webmanifest` makes it open full screen like an
+app. It controls computers; it cannot share the phone's own screen.
+
+## Limits of browsers
+
+- Clipboard access needs `https` pages.
+- A web page cannot control the real mouse and keyboard of its own computer,
+  which is why a browser can only *be watched*, never controlled.

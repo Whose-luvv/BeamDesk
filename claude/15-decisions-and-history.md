@@ -1,0 +1,67 @@
+# 15. Decisions and history
+
+## Goals set by the project owner
+
+- Free, no sign-in, no account: an ID and a password only.
+- Lag-free viewing and control, in original quality.
+- At least 5 people on one computer at once without lag (now 16).
+- Reachable without anyone opening the app on the remote side.
+- Every useful option: shortcuts, zoom, fit, special keys, files, clipboard.
+- Downloads for Ubuntu (with exact copy-paste commands), Windows, Android,
+  iPhone; connecting from a browser.
+- Live on Render from the GitHub repository; installers in Git LFS.
+- Uber-like black and white design, classy font, animations, a friendly
+  smiling-computer logo, the same look in the apps.
+- Browser-to-browser sharing with random ID and password only, renewed every
+  10 minutes when idle, kept while connected, live disconnect status.
+- Browser sharing for up to 150 watchers, **completely free** (no paid server).
+
+## Key decisions and why
+
+| Decision | Why | Alternatives rejected |
+| --- | --- | --- |
+| WebRTC, peer to peer | Lowest delay, encryption built in, works in browsers and phones | Relaying video through the server (cost, delay) |
+| Rendezvous server only does signaling | Cheap to host (free Render plan), scales to thousands of hosts | — |
+| Password proof bound to DTLS fingerprints | A dishonest server cannot listen in | Sending password hashes to the server |
+| Electron + koffi | One code base for Linux/Windows/macOS, native input and capture without compiling Node addons | Native apps per platform |
+| Own X11 capture (XDamage + XShm + C converter) | Chromium's capture reached ~30 fps at 1080p with more delay | `getDisplayMedia` only |
+| Encode once for all viewers ("studios") | Encoding is the costly step; 16 viewers cost little more than 1 | One encoder per viewer |
+| Lower frame rate, not delay, for slow viewers | Remote control must stay responsive | Buffering |
+| Pointer drawn by the viewer | Never lags | Pointer inside the video |
+| No bundler, plain ES modules | Same files served to browsers, Android and Electron; nothing to build for the web | webpack/vite |
+| Android app = WebView of the live viewer | Viewer updates reach Android without new APKs | Native Android viewer |
+| iPhone = Safari home-screen app | No App Store account or fee needed | Native iOS app |
+| Browser share is watch only | Browsers forbid web pages from controlling their own computer | — |
+| Viewer relay tree for 150 watchers | Free; the sharing computer sends only 4 copies | Media server (SFU) on a VPS — better quality and delay, but costs money or needs a free-tier cloud account; the owner chose "completely free" |
+| Desktop limit 16 | 8 used only ~4.5 cores; more was possible. Upload speed is the real limit | Unlimited |
+| Connect limit 200/min per address | A class or office behind one address can join a 150-viewer share | 30/min (blocked such groups) |
+| Feedback logged until SMTP | A form that pretends to send would mislead users | UI only with no server endpoint |
+| Render free plan, Singapore | Free; near the owner's users | Paid plans |
+
+## Change history (git)
+
+| Date | Commit | Change |
+| --- | --- | --- |
+| 2026-12-16 | `6107d6a` | BeamDesk: self-hosted remote desktop (app, server, website, installers) |
+| 2026-12-16 | `7eefed6` | Render: choose the nearest region |
+| 2026-12-16 | `1c37df3` | 1.0.1: apps connect to the live server by default |
+| 2026-12-17 | `d33ea23` | 1.0.2: black and white theme, new logo, font and animations |
+| 2026-12-17 | `e53c4d5` | Share a screen from the browser with a short-lived ID and password |
+| 2026-12-17 | `6de93d6` | Share page: centred start screen on wide displays |
+| 2026-12-17 | `7df3e36` | Viewer: no input buttons on watch-only screens; arrow to close the phone keyboard |
+| 2026-12-17 | `652ea6a` | Up to 150 people watch a browser-shared screen; clear message when full; desktop limit 16; connect limit 200 |
+| 2026-12-17 | `cccccba` | Viewer links start at a useful bitrate; browser sharing prefers H.264 |
+| 2026-12-17 | `64ef20a` | Website footer with social icons and a feedback form |
+| 2026-12-19 | (this commit) | `claude/` handbook and `CLAUDE.md` |
+
+## Problems found during development (and fixed)
+
+- `/share` text squeezed to the left on wide screens → centred layout.
+- Relay tree: a link order could arrive before the viewer's welcome and be
+  dropped → queued until welcome.
+- Relay tree: removing a forwarder made the tree deeper each time → a bottom
+  viewer takes its place.
+- Relay links started at 0.3 Mbit/s and shrank the picture → start bitrate
+  applied on the sending side.
+- Stats showed 0 fps for relayed pictures → read the video receiver, not
+  the last track.

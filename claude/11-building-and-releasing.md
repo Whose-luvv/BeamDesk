@@ -1,0 +1,68 @@
+# 11. Building installers and releasing
+
+## Who gets a change, and how
+
+| Where the code runs | How users get a change |
+| --- | --- |
+| Server, website (`server/`) | Push to `main` → Render deploys (≈2 min) |
+| Browser viewer, `/share`, everything in `app/ui/` **when loaded from the website** | Same push; users reload the page |
+| Android app | Same push: it loads `/viewer.html` from the server. A new APK is only needed for changes in `android/` |
+| iPhone home-screen app | Same push |
+| **Desktop app (Linux, Windows, macOS)** | **Only with a new installer.** It bundles `app/` including `app/ui/` |
+
+So after changing `app/ui/host.js`, `app/ui/viewer.js`, `broadcast.js`,
+`app/main.js` and so on, desktop users keep the old behaviour until you
+release a new version. Example: the 16-viewer limit and the "computer is full"
+message are in the code, but installed 1.0.2 apps still allow 8 and show a
+generic message.
+
+## Building
+
+| Command | Output | Where to run |
+| --- | --- | --- |
+| `npm run dist:linux` | `dist/beamdesk_<ver>_amd64.deb` | Linux (also builds `convert-<arch>.so`, needs gcc) |
+| `npm run dist:win` | `dist/beamdesk_<ver>_x64.exe` (NSIS, one click, per user) | Windows, or Linux with Wine |
+| `npm run dist:android` | `downloads/beamdesk_<ver>.apk` | Anywhere with Docker |
+| `npm run dist:mac` | `dist/*.dmg` | Only on a Mac (never built so far) |
+
+electron-builder settings are in `package.json` → `build`. The `.deb`
+depends on the usual GTK/NSS/X11 libraries and `pulseaudio-utils`, and runs
+`build/after-install.sh` (creates `/usr/bin/beamdesk`, makes the Chromium
+sandbox helper setuid).
+
+### Android signing
+
+`android/build.sh` creates `android/keys/release.jks` and
+`android/keys/password` the first time. **Back them up somewhere safe and
+never commit them** (they are git-ignored). Android only installs an update
+over an existing app if it is signed with the same key. Lose the key and
+every user must uninstall and reinstall.
+
+## Release checklist
+
+1. Bump `version` in `package.json` (for example 1.0.3). The APK version code
+   is derived from it.
+2. Check `app/defaults.json` has the right server address.
+3. `npm test`.
+4. Build: `npm run dist:linux`, `npm run dist:win`, `npm run dist:android`.
+5. Copy the `.deb` and `.exe` from `dist/` to `downloads/` (the APK is
+   written there directly). Remove the old version's files from
+   `downloads/` so the site offers only the new ones.
+6. Commit (git-lfs installed!) and push. Render serves the new installers
+   after deploying.
+7. Optionally create a GitHub release with the same files (used as fallback
+   by `RELEASE_REPO`).
+8. Check the site's download tabs show the new version and sizes, install on
+   a test machine, connect to it.
+
+Installed apps do not update themselves; users download and install the new
+version (the `.deb` and `.exe` install over the old one, settings are kept).
+
+## Version history
+
+| Version | Content |
+| --- | --- |
+| 1.0.0 | First release |
+| 1.0.1 | Apps connect to the live server by default (`app/defaults.json`) |
+| 1.0.2 | Black and white theme, new logo, font and animations (current installers) |
+| unreleased | 16 viewers on the desktop host, "computer is full" message, relay support and keyboard arrow in the bundled viewer |

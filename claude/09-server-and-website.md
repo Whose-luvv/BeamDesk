@@ -1,0 +1,96 @@
+# 9. The server and the website
+
+`server/index.js` is one Node.js file with no framework: an HTTP server for
+the website and downloads, and a WebSocket server at `/ws` for signaling.
+Start it with `npm run server` (or `node server/index.js`).
+
+## Environment variables (`main()`)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | 8420 | Listening port |
+| `HOST` | all | Listening address |
+| `DATA_FILE` | `./data/devices.json` | Where device IDs and token hashes are saved |
+| `STUN_URLS` | Google and Cloudflare STUN | Comma-separated STUN servers given to clients |
+| `TURN_URLS` | none | TURN relay URLs |
+| `TURN_SECRET` | none | coturn shared secret: gives clients short-lived credentials (12 h) |
+| `TURN_USERNAME`, `TURN_PASSWORD` | none | Fixed login for a hosted TURN service instead |
+| `TRUST_PROXY` | off | `1`: take the client address from `X-Forwarded-For` |
+| `CLIENT_IP_HEADER` | none | Header with the client address (`cf-connecting-ip` on Render) |
+| `RELEASE_REPO` | none | `owner/repo` whose newest GitHub release supplies installers missing from `downloads/` |
+| `RELEASE_TOKEN` | none | Token to read releases of a private repo |
+| `DOWNLOADS_DIR` | `./downloads` | Installer folder |
+
+Options only for code (`startServer({...})`): `connectLimit` (default 200),
+`onFeedback(feedback) => Promise` (where feedback goes; default: the log),
+`log`.
+
+## State (all in memory except `devices`)
+
+| Map | Content |
+| --- | --- |
+| `devices` | ID → sha256(token), saved to `DATA_FILE` |
+| `online` | ID → the socket of the host that is online now |
+| `shares` | share ID → `{hash, ws, timer}`, never saved |
+| `sessions` | sid → `{hostId, host, viewer, key, timer}` |
+| `links` | lid → `{p, c}` viewer-to-viewer links |
+
+On the Render free plan the disk is not kept between deploys, so
+`devices.json` starts empty after each deploy. Desktop apps simply register
+their ID again with their token, and the server accepts an ID it does not
+know, so IDs survive.
+
+## Rate limits (per client address, sliding window)
+
+| Limiter | Limit | Applies to |
+| --- | --- | --- |
+| `connectLimit` | 200 per minute | `connect` (high so a class behind one address can join together) |
+| `registerLimit` | 60 per minute | `register` |
+| `newIdLimit` | 20 per hour | New device IDs |
+| `shareLimit` | 60 per hour | New share IDs |
+| `feedbackLimit` | 5 per hour | Accepted feedback messages |
+
+Password guessing is stopped by the host's own lockout, not by the server.
+
+## Downloads
+
+`downloads/` holds the installers. The site calls `/downloads.json` to show
+the right links, sizes and SHA-256 for the Ubuntu, Windows and Android tabs.
+File names must match the patterns in `DOWNLOADS` (`beamdesk_*.deb`,
+`*.exe`, `*.apk`). If a file is missing locally and `RELEASE_REPO` is set,
+the newest GitHub release's file is offered instead (cached 10 minutes).
+
+The home page builds the exact Ubuntu commands from the current server
+address (`server/site/site.js`):
+
+```
+wget -O /tmp/<deb> <site>/downloads/<deb>
+sudo apt install -y /tmp/<deb>
+(setsid beamdesk --server=<host> >/dev/null 2>&1 &)
+```
+
+## Website pages
+
+| Page | Files | Content |
+| --- | --- | --- |
+| `/` | `site/index.html`, `site.js` | Hero with an ID box, animated two-screen illustration, download tabs with commands, setup steps |
+| `/share` | `site/share.html`, `share.js` | Screen sharing from the browser |
+| `/viewer.html` | `app/ui/viewer.*` | The viewer |
+| every site page | `site/footer.js` | Footer and feedback form |
+
+Design: Uber-like black and white, "Host Grotesk" font, light and dark mode
+(`prefers-color-scheme`), small rise/pop animations, reduced motion respected,
+logo = a smiling computer (`app/icon.png`, inline SVG in the header).
+
+## Footer and feedback (`server/site/footer.js`)
+
+- Product links, help links, a "Tell us what you think" card, © line.
+- Social icons for Instagram, X, YouTube, LinkedIn, Facebook, GitHub. Their
+  addresses are in the `SOCIAL` list at the top of the file. **They are empty
+  today**, so the icons show dimmed and do nothing.
+- **Send feedback** opens a dialog: topic, optional 1–5 stars, message
+  (required), optional name and e-mail, a hidden robot trap field.
+- `POST /feedback` checks it (message ≥ 3 chars, e-mail format, size
+  ≤ 16 KB) and, until SMTP is set up, writes a line `Feedback: {...}` to the
+  server log (Render → Logs). To send e-mail, pass `onFeedback` in `main()`
+  (see [17-roadmap-and-open-items.md](17-roadmap-and-open-items.md)).
