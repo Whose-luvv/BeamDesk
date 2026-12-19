@@ -21,7 +21,8 @@ Start it with `npm run server` (or `node server/index.js`).
 | `RELEASE_TOKEN` | none | Token to read releases of a private repo |
 | `DOWNLOADS_DIR` | `./downloads` | Installer folder |
 | `FEEDBACK_TO` | `lavsingh1612business@gmail.com` | Where feedback-form messages are e-mailed |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | none | An SMTP account used to send feedback mail (`mailFeedback()`); without these, feedback is only logged, as before |
+| `RESEND_API_KEY` | none | A Resend (resend.com) API key used to send feedback mail (`mailFeedback()`); without it, feedback is only logged, as before |
+| `FEEDBACK_FROM` | `BeamDesk <onboarding@resend.dev>` | The `from` address Resend sends as |
 
 Options only for code (`startServer({...})`): `connectLimit` (default 200),
 `onFeedback(feedback) => Promise` (where feedback goes; default: the log),
@@ -29,12 +30,19 @@ Options only for code (`startServer({...})`): `connectLimit` (default 200),
 
 ## Feedback e-mail (`mailFeedback()` in `main()`)
 
-Once `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` are set (Render dashboard env
-vars, `sync: false` in `render.yaml` — never in code or git), every accepted
-feedback message is e-mailed via `nodemailer` to `FEEDBACK_TO`, `from` the
-SMTP account, with the visitor's own address (if given) as `replyTo` so a
-reply goes straight to them. A send failure makes the form show "could not be
-delivered"; it still only logs feedback locally when SMTP is not configured.
+Once `RESEND_API_KEY` is set (Render dashboard env var, `sync: false` in
+`render.yaml` — never in code or git), every accepted feedback message is
+e-mailed through Resend's HTTPS API to `FEEDBACK_TO`, with the visitor's own
+address (if given) as `reply_to` so a reply goes straight to them. A send
+failure makes the form show "could not be delivered"; it still only logs
+feedback locally when no key is configured.
+
+**Why HTTPS and not SMTP:** an earlier version sent mail via raw SMTP
+(`nodemailer` to Gmail). That doesn't work on Render's free plan: outbound
+SMTP ports are blocked, so the connection times out (nodemailer's default
+2-minute `connectionTimeout`) no matter how correct the credentials are. A
+plain HTTPS POST, like any other API call this server already makes, has no
+such restriction.
 
 ## State (all in memory except `devices`)
 

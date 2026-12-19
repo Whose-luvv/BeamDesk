@@ -28,13 +28,9 @@ services:
       - key: TURN_PASSWORD
         sync: false
       # E-mails the feedback form's messages instead of only logging them.
+      # Sent over HTTPS (Resend), not SMTP: Render's free plan blocks
+      # outbound SMTP ports, so a direct SMTP connection never completes.
       - key: FEEDBACK_TO
         value: lavsingh1612business@gmail.com
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        sync: false
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
+      - key: RESEND_API_KEY
         sync: false

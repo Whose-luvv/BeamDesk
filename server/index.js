@@ -8,7 +8,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { WebSocketServer } = require('ws');
-const nodemailer = require('nodemailer');
 
 const UI_DIR = path.join(__dirname, '..', 'app', 'ui');
 const NOBLE_DIR = path.join(path.dirname(require.resolve('@noble/hashes/utils.js')));
@@ -457,19 +456,24 @@ function startServer(options = {}) {
   });
 }
 
-// Builds the feedback e-mailer from SMTP_* env vars, or null until they are set
-// (the form then just writes to the log, as before). Credentials live only in
-// Render's dashboard env vars, never in code.
+// Builds the feedback e-mailer from RESEND_API_KEY, or null until it is set
+// (the form then just writes to the log, as before). Sent over HTTPS, not raw
+// SMTP: Render's free plan blocks outbound SMTP ports, so a direct SMTP
+// connection (even with correct credentials) never completes. The API key
+// lives only in Render's dashboard env vars, never in code.
 function mailFeedback(env) {
-  if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS) return null;
-  const port = Number(env.SMTP_PORT || 587);
-  const transport = nodemailer.createTransport({ host: env.SMTP_HOST, port, secure: port === 465, auth: { user: env.SMTP_USER, pass: env.SMTP_PASS } });
+  if (!env.RESEND_API_KEY) return null;
   const to = env.FEEDBACK_TO || 'lavsingh1612business@gmail.com';
-  return (fb) => transport.sendMail({
-    from: env.SMTP_USER, to, replyTo: fb.email || undefined,
-    subject: `BeamDesk feedback: ${fb.topic}${fb.rating ? ` (${fb.rating}/5)` : ''}`,
-    text: `${fb.message}\n\n— ${fb.name || 'Anonymous'}${fb.email ? ` <${fb.email}>` : ''}\nPage: ${fb.page}\nAt: ${fb.at}`,
-  }).then(() => {});
+  const from = env.FEEDBACK_FROM || 'BeamDesk <onboarding@resend.dev>';
+  return (fb) => fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      from, to: [to], reply_to: fb.email || undefined,
+      subject: `BeamDesk feedback: ${fb.topic}${fb.rating ? ` (${fb.rating}/5)` : ''}`,
+      text: `${fb.message}\n\n— ${fb.name || 'Anonymous'}${fb.email ? ` <${fb.email}>` : ''}\nPage: ${fb.page}\nAt: ${fb.at}`,
+    }),
+  }).then((r) => { if (!r.ok) throw new Error(`Resend replied ${r.status}`); });
 }
 
 function main() {
