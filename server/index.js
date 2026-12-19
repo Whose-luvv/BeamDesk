@@ -473,7 +473,7 @@ function mailFeedback(env) {
       subject: `BeamDesk feedback: ${fb.topic}${fb.rating ? ` (${fb.rating}/5)` : ''}`,
       text: `${fb.message}\n\n— ${fb.name || 'Anonymous'}${fb.email ? ` <${fb.email}>` : ''}\nPage: ${fb.page}\nAt: ${fb.at}`,
     }),
-  }).then((r) => { if (!r.ok) throw new Error(`Resend replied ${r.status}`); });
+  }).then(async (r) => { if (!r.ok) { console.error(`Resend ${r.status}: ${await r.text()}`); throw new Error(`Resend replied ${r.status}`); } });
 }
 
 function main() {
