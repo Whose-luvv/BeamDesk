@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://beamdesk-7v2r.onrender.com/sitemap.xml

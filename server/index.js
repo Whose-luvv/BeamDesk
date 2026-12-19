@@ -12,7 +12,7 @@ const { WebSocketServer } = require('ws');
 const UI_DIR = path.join(__dirname, '..', 'app', 'ui');
 const NOBLE_DIR = path.join(path.dirname(require.resolve('@noble/hashes/utils.js')));
 const SITE_DIR = path.join(__dirname, 'site');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 const SESSION_GRACE_MS = 60_000;
 const SHARE_GRACE_MS = 30_000; // a browser that shares its screen may pick its ID up again this long after a network drop
 const CSP = "default-src 'self'; script-src 'self' https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://www.googletagservices.com https://*.gstatic.com; frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.doubleclick.net https://*.google.com; connect-src 'self' ws: wss: https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net; img-src 'self' data: blob: https://*.googlesyndication.com https://*.gstatic.com https://*.doubleclick.net; style-src 'self' 'unsafe-inline' https://*.gstatic.com; media-src 'self' blob: mediastream:";
@@ -173,6 +173,8 @@ function serveStatic(req, res, opts) {
   if (name === '/share') name = '/site/share.html';
   if (name === '/privacy') name = '/site/privacy.html';
   if (name === '/ads.txt') name = '/site/ads.txt';
+  if (name === '/robots.txt') name = '/site/robots.txt';
+  if (name === '/sitemap.xml') name = '/site/sitemap.xml';
   let root = UI_DIR;
   if (name.startsWith('/site/')) { root = SITE_DIR; name = name.slice(5); } else if (name === '/icon.png') root = path.join(UI_DIR, '..');
   if (name.startsWith('/vendor/noble/')) { root = NOBLE_DIR; name = name.slice('/vendor/noble'.length); }
