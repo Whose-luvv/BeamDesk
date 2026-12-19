@@ -2,6 +2,7 @@ import { ViewerSession } from './shared/session.js';
 import { serverUrl } from './shared/signaling.js';
 import { View } from './view.js';
 import { setupTouch } from './touch.js';
+import { mountAd, AD_SLOTS } from './shared/ads.js';
 
 // Runs in the app (window.native is set) and as a plain web page from the server.
 const native = window.native || null;
@@ -65,7 +66,7 @@ function connect() {
   s.on('state', mine(({ state, text }) => {
     if (state === 'connected') { $('cover').hidden = true; stage.focus(); return; }
     if (state === 'ended') {
-      $('bar').hidden = true; showPanel(null); openMenu(null);
+      $('bar').hidden = true; $('ad-box').hidden = true; showPanel(null); openMenu(null);
       if (document.fullscreenElement) document.exitFullscreen();
       cover('Not connected', text, { go: 'Reconnect', cancel: native ? 'Close' : 'Back' });
       onGo = connect; return;
@@ -87,6 +88,7 @@ function welcome(m) {
   video.srcObject = session.videoStream; $('audio').srcObject = session.audioStream;
   video.play().catch(() => {});
   setAllowed(m.allowed); setDisplays(m.displays); setCursor(m.cursor);
+  mountAd($('ad-box'), AD_SLOTS.viewer); // a real browser tab only - never the installed apps
   if (m.inputError && !m.allowed.control) notice('You can watch, but this computer does not accept remote control.');
   const q = localStorage.getItem('quality') || 'balanced';
   $('quality').value = q; session.send({ t: 'quality', q });

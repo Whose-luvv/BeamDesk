@@ -7,6 +7,9 @@ import { Signaling, serverUrl } from '/shared/signaling.js';
 import { Lockout, deriveKey, fingerprints, proof, randomHex, randomPassword, sameProof } from '/shared/auth.js';
 import { Serial, tuneOffer } from '/shared/rtc.js';
 import { FileLink } from '/shared/transfer.js';
+import { mountAd, AD_SLOTS } from '/shared/ads.js';
+
+mountAd(document.getElementById('ad-box'), AD_SLOTS.share);
 
 const ROTATE_MS = 10 * 60_000;
 const LOST_AFTER = 3_000; // no sign of life from a viewer for this long: shown as lost

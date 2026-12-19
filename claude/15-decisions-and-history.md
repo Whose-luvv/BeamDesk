@@ -37,6 +37,7 @@
 | Connect limit 200/min per address | A class or office behind one address can join a 150-viewer share | 30/min (blocked such groups) |
 | Feedback logged until SMTP | A form that pretends to send would mislead users | UI only with no server endpoint |
 | Render free plan, Singapore | Free; near the owner's users | Paid plans |
+| AdSense only in a real browser tab, never in an installed app | AdSense's own policies forbid its ads inside software applications; violating this risks the whole account | AdMob for the Android app; a hand-rolled timer that swaps/refreshes the ad — both rejected as out of scope or against policy |
 
 ## Change history (git)
 
@@ -53,6 +54,7 @@
 | 2026-12-17 | `cccccba` | Viewer links start at a useful bitrate; browser sharing prefers H.264 |
 | 2026-12-17 | `64ef20a` | Website footer with social icons and a feedback form |
 | 2026-12-19 | (this commit) | `claude/` handbook and `CLAUDE.md` |
+| 2026-12-19 | (this commit) | Google AdSense on the website and the browser-viewer toolbar, kept out of every installed app (`app/ui/shared/ads.js`); `/privacy` page; CSP exception for Google's ad domains |
 
 ## Problems found during development (and fixed)
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://www.googletagservices.com; frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.doubleclick.net https://*.google.com; connect-src 'self' ws: wss: https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net; img-src 'self' data: blob: https://*.googlesyndication.com https://*.gstatic.com https://*.doubleclick.net; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'">
 <title>BeamDesk</title>
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -67,6 +67,7 @@
 </div>
 <button id="kb-down" hidden aria-label="Hide the keyboard" title="Hide the keyboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <div id="softkeys" hidden><textarea id="soft-input" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type here"></textarea></div>
+<div id="ad-box" hidden></div>
 <aside id="files" hidden aria-label="Files">
   <div class="row"><h2 class="grow">Remote files</h2><button id="upload" class="primary">Upload</button><input id="upload-input" type="file" multiple hidden></div>
   <div class="row"><button id="up" class="quiet" aria-label="Parent folder">↑</button><span id="path" class="grow small soft ellipsis"></span><button id="reload" class="quiet">Reload</button></div>

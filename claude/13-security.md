@@ -28,11 +28,24 @@
 | Strangers injecting signals or links | Server relays only between the two sockets of a session or link; only the host can create links |
 | Flooding | Per-address limits on connect, register, new IDs, shares, feedback; 256 KB WebSocket messages; 16 KB feedback |
 | Path traversal on the website | Every file path must stay inside its root; unknown extensions 404 |
-| Web content tricks | Strict CSP `default-src 'self'`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer` |
+| Web content tricks | CSP `default-src 'self'`, with a narrow, named exception for Google's ad domains (see below); `X-Frame-Options: DENY`, `nosniff`, `no-referrer` |
 | Desktop app windows loading foreign content | Permissions only for `app://beamdesk`; IPC handlers check the calling window |
 | Feedback robots | Hidden trap field |
 | TURN relay abused to reach the server's network | `turnserver.conf` denies private address ranges; credentials expire after 12 h |
 | Visitors doing too much | Host settings: allow control, clipboard, files, sound; ask before connecting; host sees who is connected and can disconnect them |
+
+## Advertising and the CSP exception
+
+The CSP now also allows `*.googlesyndication.com`, `*.doubleclick.net` and
+`*.google.com` for `script-src`/`frame-src`/`connect-src`/`img-src`, so that
+Google AdSense can run (`app/ui/shared/ads.js`,
+[09-server-and-website.md](09-server-and-website.md)). This is a deliberate,
+narrow loosening of "no external resources" ([18-working-on-this-project.md](18-working-on-this-project.md)),
+scoped to Google's own ad domains, not a general relaxation. Ads never load
+inside the installed desktop or Android apps — only in a plain browser tab —
+so this exception has no effect on anything running through `app://beamdesk`
+or the Android WebView's own request path in practice, even though the same
+meta tag and header technically permit it there too.
 
 ## Known weaknesses and accepted risks
 

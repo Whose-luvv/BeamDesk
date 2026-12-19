@@ -82,6 +82,34 @@ Design: Uber-like black and white, "Host Grotesk" font, light and dark mode
 (`prefers-color-scheme`), small rise/pop animations, reduced motion respected,
 logo = a smiling computer (`app/icon.png`, inline SVG in the header).
 
+## Advertising (`app/ui/shared/ads.js`)
+
+Google AdSense, on the home page, the share page and the viewer's toolbar area
+(never covering the remote screen). `ADSENSE_CLIENT` and `AD_SLOTS` at the
+top of the file hold the publisher ID and per-placement ad-unit IDs; they are
+placeholders until the owner's own AdSense account supplies real ones (see
+[17-roadmap-and-open-items.md](17-roadmap-and-open-items.md)).
+
+`isAppShell()` in the same file keeps ads out of every installed app
+(`window.native` for the desktop app, `window.AndroidApp` for the Android
+app, `navigator.standalone` / standalone display mode for an installed
+PWA) — AdSense's own policies forbid its ads inside a software application,
+only inside an ordinary browser page. A viewer opened by visiting the site in
+Chrome, Edge, Firefox or Safari gets the ad; the same viewer opened from the
+desktop app or the Android app never does, from the exact same files.
+
+An ad has one close button; closing it just hides that element for the rest
+of the tab (`sessionStorage`) and never touches the WebSocket or the
+WebRTC connection. There is no auto-refreshing or rotating ad: Google's
+policies disallow forcing a new ad on a timer outside its own sanctioned
+refresh mechanism, so one ad is requested per page/tab and stays until
+closed or the page is left.
+
+The CSP (`CSP` in `server/index.js`, and the meta tag in `app/ui/viewer.html`
+since the desktop app loads that file through `app://beamdesk` without going
+through the server at all) allows Google's ad domains. `/privacy` (`server/site/privacy.html`) is the privacy policy AdSense
+requires, linked from the footer.
+
 ## Footer and feedback (`server/site/footer.js`)
 
 - Product links, help links, a "Tell us what you think" card, © line.

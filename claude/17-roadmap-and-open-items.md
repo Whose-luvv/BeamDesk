@@ -5,6 +5,7 @@
 | Item | What is needed | Where it goes |
 | --- | --- | --- |
 | Social media links | The account addresses | `SOCIAL` list at the top of `server/site/footer.js` |
+| AdSense IDs | A Google AdSense publisher ID (`ca-pub-...`) and one ad-unit slot ID per placement, from the owner's own AdSense account | `ADSENSE_CLIENT` and `AD_SLOTS` at the top of `app/ui/shared/ads.js` |
 | Feedback by e-mail | SMTP server, port, login, sender and recipient address | `onFeedback` in `main()` of `server/index.js` (store the login in Render env vars, never in code) |
 | Delete the GitHub token shared in chat | Owner action on GitHub | — |
 | Back up `android/keys/` | Owner action | Password manager or offline drive |

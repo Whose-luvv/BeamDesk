@@ -1,5 +1,9 @@
+import { mountAd, AD_SLOTS } from '/shared/ads.js';
+
 const $ = (id) => document.getElementById(id);
 const groups = (d) => d.replace(/(\d{3})(?=\d)/g, '$1 ');
+
+mountAd($('ad-box'), AD_SLOTS.home);
 
 $('rid').oninput = (e) => { e.target.value = groups(e.target.value.replace(/\D/g, '').slice(0, 9)); $('err').textContent = ''; };
 $('go').onsubmit = (e) => { e.preventDefault(); const id = $('rid').value.replace(/\D/g, ''); if (id.length === 9) location.href = `/viewer.html#${id}`; else $('err').textContent = 'An ID has 9 digits.'; };

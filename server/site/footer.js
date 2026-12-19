@@ -37,7 +37,7 @@ footer.innerHTML = `
     </div>
     <nav class="foot-links" aria-label="Footer">
       <div><h2>Product</h2><a href="/#download">Download</a><a href="/share">Share your screen</a><a href="/viewer.html">Connect in browser</a></div>
-      <div><h2>Help</h2><a href="/#download">Install guides</a><button type="button" class="link" data-feedback>Send feedback</button></div>
+      <div><h2>Help</h2><a href="/#download">Install guides</a><button type="button" class="link" data-feedback>Send feedback</button><a href="/privacy">Privacy</a></div>
     </nav>
     <div class="foot-cta">
       <h2>Tell us what you think</h2>

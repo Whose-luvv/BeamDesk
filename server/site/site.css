@@ -84,6 +84,10 @@ button.big { padding: 16px 30px; font-size: 18px; }
 #say { gap: 8px; }
 @media (max-width: 860px) { .share-grid, .facts { grid-template-columns: minmax(0, 1fr); } .facts { gap: 24px; } }
 
+/* Advertisement */
+#ad-box { position: relative; margin: 0 var(--side); padding: 14px 48px 14px 16px; min-height: 60px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); animation: rise .4s var(--ease); }
+#ad-box .ad-close { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--fill); color: var(--ink); }
+
 /* Footer, on every page */
 .site-footer { background: var(--bg); color: var(--ink); border-top: 1px solid var(--line); padding: 64px var(--side) 28px; font-size: 15px; }
 .site-footer h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); margin: 0 0 14px; }
