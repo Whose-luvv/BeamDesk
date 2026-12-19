@@ -33,6 +33,7 @@ function cover(title, text, { id = false, password = false, go = null, cancel = 
 let onGo = () => {};
 $('cover-card').onsubmit = (e) => { e.preventDefault(); onGo(); };
 $('cover-cancel').onclick = () => { session?.close(); if (native) native.close(); else askId(); };
+$('cover-close').onclick = () => { session?.close(); if (native) native.close(); else location.href = '/'; };
 
 function askId() {
   cover('Connect to a computer', 'Enter the ID shown in BeamDesk on the other computer.', { id: true, go: 'Connect', cancel: null });

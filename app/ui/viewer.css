@@ -32,6 +32,7 @@ aside > * { animation: from-right .3s var(--ease); }
 #cover { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .85); z-index: 10; transition: opacity .25s, display .25s allow-discrete; }
 #cover[hidden] { opacity: 0; pointer-events: none; }
 #cover-card { position: relative; overflow: hidden; background: var(--card); border-radius: 16px; padding: 32px; width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 16px; animation: pop .45s var(--ease); }
+#cover-card button#cover-close { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--fill); color: var(--ink); z-index: 1; }
 #cover-title { font-size: 26px; letter-spacing: -.035em; line-height: 1.15; }
 #cover-card button { padding: 12px 20px; }
 #id-input { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
