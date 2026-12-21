@@ -7,7 +7,7 @@ where the weight is.
 
 | File | Purpose |
 | --- | --- |
-| `package.json` | Version (1.0.2), scripts, dependencies, electron-builder config (`build`) |
+| `package.json` | Version (1.0.3), scripts, dependencies, electron-builder config (`build`) |
 | `package-lock.json` | Locked dependency versions |
 | `README.md` | Short user-facing guide |
 | `render.yaml` | Render blueprint: service, region, env vars |
@@ -95,5 +95,5 @@ where the weight is.
 | `build/after-install.sh` | `.deb` post-install: `/usr/bin/beamdesk` link, setuid Chromium sandbox helper |
 | `deploy/` | Self-hosting with Docker: `Dockerfile`, `docker-compose.yml` (server + Caddy HTTPS + coturn TURN), `turnserver.conf`, `.env.example` |
 | `scripts/start.js` | `npm start` launcher (see [03-setup-and-run.md](03-setup-and-run.md)) |
-| `downloads/` | Installers served by the website (Git LFS): `.deb`, `.exe`, `.apk` for 1.0.2 |
+| `downloads/` | Installers served by the website (Git LFS): `.deb`, `.exe`, `.apk` for 1.0.3 |
 | `test/` | Unit tests (see [12-testing.md](12-testing.md)) |

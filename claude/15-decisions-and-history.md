@@ -55,6 +55,7 @@
 | 2026-12-17 | `64ef20a` | Website footer with social icons and a feedback form |
 | 2026-12-19 | (this commit) | `claude/` handbook and `CLAUDE.md` |
 | 2026-12-19 | (this commit) | Google AdSense on the website and the browser-viewer toolbar, kept out of every installed app (`app/ui/shared/ads.js`); `/privacy` page; CSP exception for Google's ad domains |
+| 2026-12-21 | (this commit) | 1.0.3: desktop picture stays sharp while the screen moves; installers rebuilt |
 
 ## Problems found during development (and fixed)
 
@@ -65,5 +66,10 @@
   viewer takes its place.
 - Relay links started at 0.3 Mbit/s and shrank the picture → start bitrate
   applied on the sending side.
+- Desktop picture blurred whenever the screen started moving: a QP-based
+  "content needs" bitrate ceiling fell to 3–4 Mbit/s on a still screen and
+  climbed back too slowly → removed; the bitrate now follows only the
+  viewers' connections (scrolling 1080p: QP 2 at 13 Mbit/s and 60 fps,
+  was QP 44–60 at 4–5 Mbit/s).
 - Stats showed 0 fps for relayed pictures → read the video receiver, not
   the last track.

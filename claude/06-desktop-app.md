@@ -77,8 +77,10 @@ are stored with a `raw:` prefix. The file is written atomically with mode 600.
 - **Per viewer:** twice a second the send queue is measured; above 60 ms the
   viewer drops a frame layer, below 15 ms it gets it back. A viewer far behind
   the others for 2 s moves to a low-bitrate "slow" studio.
-- **Bitrate:** fitted to the slowest viewer in the main lane and to what the
-  content needs (QP targets in `GOOD_QP`).
+- **Bitrate:** fitted to the slowest viewer in the main lane, up to the
+  preset's maximum. There is deliberately no "what the content needs" ceiling:
+  the encoder already spends little on a still screen, and such a ceiling
+  (removed 2026-12-21) blurred every scroll to QP 44–60 for seconds.
 
 This is why ping stays low with many viewers: the app lowers frame rate rather
 than letting the picture fall behind.
@@ -116,4 +118,4 @@ already has 16 people connected". `AUTH_TIMEOUT` 3 minutes to type the
 password; a lost connection is kept 60 s.
 
 **Note:** installed apps carry their own copy of `app/ui/`. A change here only
-reaches desktop users with a new installer. Installed 1.0.2 apps still allow 8.
+reaches desktop users with a new installer. Apps older than 1.0.3 still allow 8.

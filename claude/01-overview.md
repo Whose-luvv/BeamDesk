@@ -51,7 +51,7 @@ goal throughout the code.
 | Live website and server | https://beamdesk-7v2r.onrender.com (Render, free plan, Singapore) |
 | Source code | https://github.com/Whose-luvv/BeamDesk (private), branch `main` |
 | Installers | `downloads/` in the repo (Git LFS), served at `/downloads/...` |
-| Current version | 1.0.2 (`package.json`) |
+| Current version | 1.0.3 (`package.json`) |
 
 Render redeploys automatically on every push to `main`.
 

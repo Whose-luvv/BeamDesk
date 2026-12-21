@@ -18,9 +18,6 @@ export const QUALITY = {
 };
 const CONTROL_MS = 500;
 const MIN_BITRATE = 200e3;
-// Compression levels (the codec's own scale) between which moving content looks
-// flawless. More bits would only cost encoding time, and so frames.
-const GOOD_QP = { VP8: [16, 30], H264: [18, 24], VP9: [50, 90], AV1: [50, 90] };
 
 const studios = new Map(); // key -> Promise<Studio>
 let carrier = null;
@@ -77,7 +74,7 @@ export class Capacity {
 
 class Studio {
   constructor(key, displayId, quality, codec) {
-    Object.assign(this, { key, displayId, q: QUALITY[quality], codec, viewers: new Set(), serial: new Serial(), bitrate: 0, keyAt: 0, cap: 15e6 });
+    Object.assign(this, { key, displayId, q: QUALITY[quality], codec, viewers: new Set(), serial: new Serial(), bitrate: 0, keyAt: 0 });
   }
   async open() {
     const a = this.a = new RTCPeerConnection({ encodedInsertableStreams: true });
@@ -149,21 +146,11 @@ class Studio {
       for (const v of this.viewers) v.deliver(frame, layer);
     }
   }
-  /** Keeps the bitrate no higher than this content needs. */
-  async limit() {
-    let out;
-    (await this.sender.getStats()).forEach((s) => { if (s.type === 'outbound-rtp') out = s; });
-    const p = this.prev; this.prev = out;
-    const frames = p ? out.framesEncoded - p.framesEncoded : 0;
-    if (frames < 8) return; // almost still: let the picture sharpen fully
-    const qp = (out.qpSum - p.qpSum) / frames; const [low, high] = GOOD_QP[this.codec];
-    if (qp < low) this.cap = Math.max(3e6, this.cap * 0.88);
-    else if (qp > high) this.cap = Math.min(this.q.maxBitrate, this.cap * 1.25);
-  }
-  /** Fits the bitrate to the viewers' connections twice a second. */
+  /** Fits the bitrate to the viewers' connections twice a second. The encoder
+   *  spends only what a frame needs, so a still screen costs little anyway; a
+   *  lower ceiling only blurred the first seconds of every scroll. */
   async control() {
     const list = [...this.viewers];
-    if (this.q.hint !== 'detail') await this.limit(); else this.cap = this.q.maxBitrate;
     await Promise.all(list.map((v) => v.measure()));
     const known = list.filter((v) => v.estimate);
     if (!known.length) return;
@@ -177,7 +164,7 @@ class Studio {
       if (v.recovered >= 20) { v.recovered = 0; v.onlane(false); }
     }
     const fit = known.filter((v) => !v.behind);
-    if (fit.length) await this.tune(Math.max(MIN_BITRATE, Math.min(this.cap, ...fit.map((v) => v.estimate))));
+    if (fit.length) await this.tune(Math.max(MIN_BITRATE, Math.min(this.q.maxBitrate, ...fit.map((v) => v.estimate))));
   }
   close() {
     this.closed = true;

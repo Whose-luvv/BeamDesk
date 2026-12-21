@@ -9,7 +9,7 @@ with hardware encoders.
 
 | Limit | Value | Where |
 | --- | --- | --- |
-| Viewers per desktop host | 16 | `MAX_SESSIONS`, `app/ui/host.js` (installed 1.0.2 apps: 8) |
+| Viewers per desktop host | 16 | `MAX_SESSIONS`, `app/ui/host.js` (apps older than 1.0.3: 8) |
 | Viewers per browser share | 150 | `MAX_PEOPLE`, `server/site/share.js` |
 | Direct copies from a sharing tab | 4 (8 if older viewers need it) | `DIRECT`, `OLD_DIRECT` |
 | Copies each viewer passes on | 3 | `FANOUT` |

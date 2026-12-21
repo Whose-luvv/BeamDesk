@@ -13,7 +13,7 @@
 So after changing `app/ui/host.js`, `app/ui/viewer.js`, `broadcast.js`,
 `app/main.js` and so on, desktop users keep the old behaviour until you
 release a new version. Example: the 16-viewer limit and the "computer is full"
-message are in the code, but installed 1.0.2 apps still allow 8 and show a
+message came with 1.0.3; installed 1.0.2 apps still allow 8 and show a
 generic message.
 
 ## Building
@@ -64,5 +64,5 @@ version (the `.deb` and `.exe` install over the old one, settings are kept).
 | --- | --- |
 | 1.0.0 | First release |
 | 1.0.1 | Apps connect to the live server by default (`app/defaults.json`) |
-| 1.0.2 | Black and white theme, new logo, font and animations (current installers) |
-| unreleased | 16 viewers on the desktop host, "computer is full" message, relay support and keyboard arrow in the bundled viewer |
+| 1.0.2 | Black and white theme, new logo, font and animations |
+| 1.0.3 | Sharp picture while the screen moves (bitrate follows the connection, no "content needs" ceiling); 16 viewers on the desktop host, "computer is full" message, relay support and keyboard arrow in the bundled viewer (current installers) |
