@@ -138,8 +138,14 @@ const FEEDBACK_TOPICS = ['idea', 'problem', 'question', 'praise', 'other'];
 function receiveFeedback(req, res, opts, ip) {
   const reply = (code, body) => res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
   if (!String(req.headers['content-type'] || '').startsWith('application/json')) return reply(415, { error: 'Send JSON.' });
-  let size = 0; const parts = [];
-  req.on('data', (c) => { size += c.length; if (size > 16_384) { reply(413, { error: 'That message is too long.' }); req.destroy(); } else parts.push(c); });
+  let size = 0; let over = false; const parts = [];
+  req.on('data', (c) => {
+    size += c.length;
+    // Too long: answer, then read on and drop the rest. Closing at once would
+    // reach a sender still uploading as a network error instead of the answer.
+    if (over) { if (size > 1_048_576) req.destroy(); return; }
+    if (size > 16_384) { over = true; parts.length = 0; res.setHeader('connection', 'close'); reply(413, { error: 'That message is too long.' }); } else parts.push(c);
+  });
   req.on('end', () => {
     if (res.headersSent) return;
     let m;

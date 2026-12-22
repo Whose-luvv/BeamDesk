@@ -41,6 +41,13 @@ test('capacity grows on a clear line, backs off on delay and loss, ignores jitte
   const before = c.rate; assert.ok(run(c, 1, { rtt: [150, 160] }) < before * 0.8); const b2 = c.rate; run(c, 8, { rtt: [20], loss: 0.2 }); assert.ok(c.rate < b2 * 0.7);
   const idle = new Capacity(10e6); for (let i = 0; i < 20; i++) { idle.addRtt(20); idle.update({ sent: 1e5, loss: 0, queued: 0 }); } assert.equal(idle.rate, 10e6, 'an idle screen proves nothing');
 });
+test('capacity rises for a starved encoder, but stays below the rate that overfilled the line', async () => {
+  const { Capacity } = await ui('broadcast.js'); const tick = (c, o = {}) => { c.addRtt(o.rtt ?? 20); return c.update({ sent: 2e6, loss: 0, queued: 0, starved: true, ...o }); };
+  const c = new Capacity(10e6, 60e6); for (let i = 0; i < 8; i++) tick(c);
+  assert.ok(c.rate > 25e6, 'a starved encoder that skips frames still gets more');
+  tick(c, { rtt: 120, sent: 20e6 }); const cut = c.ceiling; for (let i = 0; i < 12; i++) tick(c);
+  assert.ok(c.rate < cut * 0.95, 'need alone never refills the line that just overflowed');
+});
 test('file pacer slows down when the round trip grows', async () => {
   const { Pacer } = await ui('shared/transfer.js'); let t = 0; const p = new Pacer(() => t); const go = (rtt, n) => { for (let i = 0; i < n; i++) { t += 250; p.sample(rtt); } return p.rate; };
   const fast = go(5, 10); assert.ok(fast > 10e6); assert.ok(go(80, 4) < fast / 4);

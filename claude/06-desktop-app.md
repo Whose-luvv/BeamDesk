@@ -78,7 +78,11 @@ are stored with a `raw:` prefix. The file is written atomically with mode 600.
   viewer drops a frame layer, below 15 ms it gets it back. A viewer far behind
   the others for 2 s moves to a low-bitrate "slow" studio.
 - **Bitrate:** fitted to the slowest viewer in the main lane, up to the
-  preset's maximum. There is deliberately no "what the content needs" ceiling:
+  preset's maximum. A viewer's estimate (`Capacity`) normally rises only when
+  the rate is being used; it also rises when the encoder is starved (QP above
+  `STARVED_QP`, or fewer than 60 % of captured frames encoded), because a
+  starved encoder skips frames and never uses its rate. That rise stops at
+  85 % of the last rate that overfilled the line (`ceiling`). There is deliberately no "what the content needs" ceiling:
   the encoder already spends little on a still screen, and such a ceiling
   (removed 2026-12-21) blurred every scroll to QP 44–60 for seconds.
 

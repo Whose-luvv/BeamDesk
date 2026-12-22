@@ -55,7 +55,8 @@
 | 2026-12-17 | `64ef20a` | Website footer with social icons and a feedback form |
 | 2026-12-19 | (this commit) | `claude/` handbook and `CLAUDE.md` |
 | 2026-12-19 | (this commit) | Google AdSense on the website and the browser-viewer toolbar, kept out of every installed app (`app/ui/shared/ads.js`); `/privacy` page; CSP exception for Google's ad domains |
-| 2026-12-21 | (this commit) | 1.0.3: desktop picture stays sharp while the screen moves; installers rebuilt |
+| 2026-12-21 | `71d7e46` | 1.0.3: desktop picture stays sharp while the screen moves; installers rebuilt |
+| 2026-12-22 | (this commit) | 1.0.4: bitrate no longer stuck low when heavy screen changes starve the encoder; installers rebuilt |
 
 ## Problems found during development (and fixed)
 
@@ -71,5 +72,13 @@
   climbed back too slowly → removed; the bitrate now follows only the
   viewers' connections (scrolling 1080p: QP 2 at 13 Mbit/s and 60 fps,
   was QP 44–60 at 4–5 Mbit/s).
+- Heavy screen changes could leave the desktop stream stuck at about 4 Mbit/s,
+  6 fps, QP 90+ even on a fast line: the estimate only rose when half of it
+  was used, and a starved encoder skips frames so it never was → the
+  estimate also rises when the encoder is starved, up to 85 % of the last
+  rate that overfilled the line. Measured with an emulated 20 Mbit/s line:
+  storm content 21 → 30 fps, worst click-to-screen 619 → 384 ms.
+  Tried and dropped: lower frame rate when starved (sharper but slower),
+  reacting at 25 ms of queueing instead of 45 (no consistent gain).
 - Stats showed 0 fps for relayed pictures → read the video receiver, not
   the last track.

@@ -18,6 +18,9 @@ export const QUALITY = {
 };
 const CONTROL_MS = 500;
 const MIN_BITRATE = 200e3;
+// Above these compression levels (the codec's own scale) the encoder is short
+// of bits: text has visibly gone soft.
+const STARVED_QP = { VP8: 40, H264: 30, VP9: 120, AV1: 120 };
 
 const studios = new Map(); // key -> Promise<Studio>
 let carrier = null;
@@ -50,12 +53,17 @@ async function bestCodec() {
  *
  *  WebRTC's own estimate takes every hiccup of a busy computer for a full
  *  line and then needs a minute to recover. This one needs evidence: replies
- *  coming back later than usual, lost packets, or a growing send queue. */
+ *  coming back later than usual, lost packets, or a growing send queue.
+ *
+ *  It only raises the rate that is being used, or one the encoder is short of:
+ *  a starved encoder skips frames and so never uses the rate it has, which
+ *  would otherwise keep it starved. */
 export class Capacity {
-  constructor(start = 10e6, max = 60e6) { this.rate = start; this.max = max; this.base = Infinity; this.rtts = []; this.hold = 0; this.cooldown = 0; }
+  constructor(start = 10e6, max = 60e6) { this.rate = start; this.max = max; this.base = Infinity; this.rtts = []; this.hold = 0; this.cooldown = 0; this.ceiling = Infinity; }
   addRtt(ms) { if (ms >= 0) this.rtts.push(ms); }
-  /** Twice a second: what was really sent (bit/s), share lost, ms queued. */
-  update({ sent, loss, queued }) {
+  /** Twice a second: what was really sent (bit/s), share lost, ms queued, and
+   *  whether the encoder is short of bits. */
+  update({ sent, loss, queued, starved = false }) {
     const rtt = this.rtts.length ? Math.min(...this.rtts) : null; // the smallest of a few ignores jitter
     this.rtts = [];
     if (rtt !== null) this.base = Math.min(this.base + 0.2, rtt); // slowly accept a longer path
@@ -63,11 +71,17 @@ export class Capacity {
     if (late > 45 || loss > 0.08 || queued > 100) {
       // One cut a second: the last one needs a moment to show its effect.
       if (this.cooldown > 0) this.cooldown--;
-      else { this.cooldown = 1; this.rate = Math.max(150e3, Math.min(this.rate, Math.max(sent, this.rate * 0.4)) * 0.75); }
+      else { this.cooldown = 1; this.ceiling = this.rate; this.rate = Math.max(150e3, Math.min(this.rate, Math.max(sent, this.rate * 0.4)) * 0.75); }
       this.hold = 4;
     } else if (this.hold > 0) { this.hold--; this.cooldown = 0; }
-    // Only a rate that is being used proves that more is possible.
-    else if (late < 15 && loss < 0.02 && queued < 25 && sent > this.rate * 0.5) this.rate = Math.min(this.max, this.rate * 1.15);
+    else if (late < 15 && loss < 0.02 && queued < 25) {
+      // Only a rate that is being used, or needed, is worth raising. A need
+      // alone stops short of the rate that last overfilled the line, which
+      // itself is tried again slowly: lines get faster too.
+      this.ceiling *= 1.01;
+      if (sent > this.rate * 0.5) this.rate = Math.min(this.max, this.rate * 1.15);
+      else if (starved) this.rate = Math.max(this.rate, Math.min(this.max, this.rate * 1.15, this.ceiling * 0.85));
+    }
     return this.rate;
   }
 }
@@ -146,11 +160,24 @@ class Studio {
       for (const v of this.viewers) v.deliver(frame, layer);
     }
   }
+  /** Is the encoder short of bits? Heavy compression or skipped frames say so. */
+  async gauge() {
+    const stats = await this.sender.getStats();
+    let out; stats.forEach((s) => { if (s.type === 'outbound-rtp') out = s; });
+    if (!out) return;
+    const offered = stats.get(out.mediaSourceId)?.frames ?? 0;
+    const p = this.prev; this.prev = { out, offered };
+    if (!p) return;
+    const encoded = out.framesEncoded - p.out.framesEncoded; const shown = offered - p.offered;
+    const qp = encoded ? (out.qpSum - p.out.qpSum) / encoded : 0;
+    this.starved = shown >= 8 && (qp > STARVED_QP[this.codec] || encoded < shown * 0.6);
+  }
   /** Fits the bitrate to the viewers' connections twice a second. The encoder
    *  spends only what a frame needs, so a still screen costs little anyway; a
    *  lower ceiling only blurred the first seconds of every scroll. */
   async control() {
     const list = [...this.viewers];
+    await this.gauge();
     await Promise.all(list.map((v) => v.measure()));
     const known = list.filter((v) => v.estimate);
     if (!known.length) return;
@@ -251,7 +278,7 @@ export class Feed {
     if (packets < 5) return;
     const queued = ((out.totalPacketSendDelay - p.out.totalPacketSendDelay) / packets) * 1000;
     const sent = ((out.bytesSent - p.out.bytesSent) * 8000) / (out.timestamp - p.out.timestamp);
-    this.estimate = this.capacity.update({ sent, queued, loss: Math.max(0, lost - p.lost) / packets });
+    this.estimate = this.capacity.update({ sent, queued, loss: Math.max(0, lost - p.lost) / packets, starved: !!this.studio?.starved });
     // Frames that wait here arrive late: send fewer until the queue is gone.
     if (queued > 60 && this.maxLayer > 0) { this.maxLayer--; this.calm = 0; this.patience = Math.min(16, this.patience * 2); }
     else if (queued < 15 && this.maxLayer < 2 && ++this.calm >= this.patience) { this.maxLayer++; this.calm = 0; }

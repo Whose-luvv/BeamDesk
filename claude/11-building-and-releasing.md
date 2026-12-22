@@ -65,4 +65,5 @@ version (the `.deb` and `.exe` install over the old one, settings are kept).
 | 1.0.0 | First release |
 | 1.0.1 | Apps connect to the live server by default (`app/defaults.json`) |
 | 1.0.2 | Black and white theme, new logo, font and animations |
-| 1.0.3 | Sharp picture while the screen moves (bitrate follows the connection, no "content needs" ceiling); 16 viewers on the desktop host, "computer is full" message, relay support and keyboard arrow in the bundled viewer (current installers) |
+| 1.0.3 | Sharp picture while the screen moves (bitrate follows the connection, no "content needs" ceiling); 16 viewers on the desktop host, "computer is full" message, relay support and keyboard arrow in the bundled viewer |
+| 1.0.4 | The bitrate rises when the encoder is starved during heavy screen changes, instead of staying stuck low (blur, skipped frames, delay); stays below the rate that last overfilled the line (current installers) |
