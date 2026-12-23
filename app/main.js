@@ -14,8 +14,20 @@ const audioLoopback = require('./audio-linux');
 const service = require('./service');
 const autologin = require('./autologin');
 const defaults = require('./defaults.json');
+const link = require('./link');
+const syshost = require('./syshost');
 
 if (process.env.BEAMDESK_PROFILE) app.setPath('userData', path.resolve(process.env.BEAMDESK_PROFILE));
+
+// With the BeamDesk system service (Windows: app/winhost.js, Linux:
+// app/linuxhost.js) this process is either the hidden host the service runs as
+// SYSTEM or root, which viewers connect to at every screen including sign-in
+// and lock, or the window of the person signed in, which is only the host's
+// face (FRONTEND). Without the service: as before.
+const SYSTEM_HOST = !!syshost && process.argv.includes('--system-host');
+const serviceNow = syshost && !SYSTEM_HOST ? syshost.serviceState() : null;
+const FRONTEND = serviceNow === 'running' || serviceNow === 'stopped';
+if (SYSTEM_HOST) app.setPath('userData', path.join(syshost.DATA, 'host'));
 
 // --- Chromium tuning -------------------------------------------------------
 const sw = app.commandLine;
@@ -26,7 +38,9 @@ sw.appendSwitch('disable-renderer-backgrounding');
 sw.appendSwitch('disable-background-timer-throttling');
 sw.appendSwitch('disable-backgrounding-occluded-windows');
 // Incoming connections start a capture with nobody clicking anything.
-sw.appendSwitch('disable-features', 'GetDisplayMediaRequiresUserActivation,WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion');
+// The SYSTEM host captures with the classic capturers, which follow Windows
+// onto the sign-in and lock screens; Windows Graphics Capture cannot.
+sw.appendSwitch('disable-features', `GetDisplayMediaRequiresUserActivation,WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion${SYSTEM_HOST ? ',AllowWgcScreenCapturer,AllowWgcWindowCapturer,AllowWgcZeroHz' : ''}`);
 sw.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -42,6 +56,9 @@ let config; let mainWindow; let tray; let embedded = null; let embeddedError = n
 let quitting = false; let turningOff = false; let sessionEnding = false; let captureDisplayId = null; let cursorTimer = null; let blocker = null;
 let input = { controller: null, error: null };
 const viewers = new Map(); // webContents id -> connection parameters
+let peer = null; // the other end of the link (app/link.js)
+let machine = null; // FRONTEND: the host's settings
+let mirror = {}; let remoteState = { linkDown: true }; // the host's sessions, as its page reports them
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -78,6 +95,7 @@ function localAddresses() {
   try { return Object.values(os.networkInterfaces()).flat().filter((a) => a.family === 'IPv4' && !a.internal).map((a) => a.address); } catch { return []; } // only a hint on screen
 }
 function publicConfig() {
+  if (FRONTEND) return faceConfig();
   const { accessKey, devices, ...rest } = config.data;
   return {
     ...rest,
@@ -88,10 +106,25 @@ function publicConfig() {
     embeddedRunning: !!embedded, embeddedError,
     addresses: localAddresses(),
     platform: process.platform, version: app.getVersion(),
-    autoSignIn: autologin.state(),
+    autoSignIn: SYSTEM_HOST ? null : autologin.state(),
+    systemHost: SYSTEM_HOST, loginScreen: serviceNow === 'disabled' ? false : null,
   };
 }
-const pushConfig = () => mainWindow?.webContents.send('config', publicConfig());
+// The window of the person signed in shows the host's settings, with their own
+// recent computers. "Always reachable" there is the BeamDesk service itself.
+function faceConfig() {
+  return {
+    ...(machine || { name: os.hostname(), allowControl: true, allowClipboard: true, allowFiles: true, allowAudio: true }),
+    devices: config.data.devices.map(({ password, ...d }) => ({ ...d, hasPassword: !!password })),
+    frontend: true, linkUp: !!peer?.open, startAtLogin: true, loginScreen: true,
+    autoSignIn: null, embeddedRunning: !!machine?.embeddedRunning, platform: process.platform, version: app.getVersion(),
+  };
+}
+const pushConfig = () => {
+  const c = publicConfig();
+  mainWindow?.webContents.send('config', c);
+  if (SYSTEM_HOST) peer?.event('config', c); // the signed-in window shows the same
+};
 
 async function applyEmbeddedServer() {
   if (embedded) { const s = embedded; embedded = null; await s.close(); }
@@ -168,7 +201,7 @@ function updateTray() {
     { label: 'Open BeamDesk', click: showMain },
     { label: 'End all sessions', click: () => mainWindow.webContents.send('end-all') },
     { type: 'separator' },
-    config.data.startAtLogin
+    config.data.startAtLogin || FRONTEND
       ? { label: 'Turn off remote access…', click: turnOff }
       : { label: 'Quit BeamDesk', click: quitForGood },
   ]));
@@ -180,6 +213,7 @@ async function turnOff() {
     detail: 'Nobody will be able to connect to this computer until BeamDesk is opened here again. To only hide this window, close it instead.',
   });
   if (response !== 0) return;
+  if (FRONTEND) { await faceSet({ startAtLogin: false }); return; } // the service: needs administrator approval
   config.set({ startAtLogin: false });
   try { service.setAutostart(false); } catch (e) { console.error('Autostart:', e.message); }
   quitForGood();
@@ -188,6 +222,7 @@ function quitForGood() { turningOff = true; quitting = true; service.stopService
 
 // --- While somebody is connected -------------------------------------------
 function hostActive(on) {
+  input.controller?.active?.(on); // the SYSTEM host's input helper follows the pointer only then
   if (on && !cursorTimer) {
     blocker = powerSaveBlocker.start('prevent-display-sleep');
     if (input.controller) {
@@ -218,16 +253,15 @@ const handleViewer = (name, fn) => ipcMain.handle(name, (e, ...a) => {
 
 function setupIpc() {
   handleMain('config:get', publicConfig);
-  handleMain('config:set', async (patch) => {
-    const p = { ...patch };
-    delete p.devices;
-    if ('accessKey' in p) p.accessKey = config.seal(p.accessKey);
-    config.set(p);
-    if ('startAtLogin' in p) { service.setAutostart(config.data.startAtLogin); updateTray(); }
-    if ('embeddedServer' in p || 'embeddedPort' in p) await applyEmbeddedServer();
-    pushConfig();
-    return publicConfig();
+  handleMain('config:set', (patch) => (FRONTEND ? faceSet(patch) : applyConfig(patch)));
+  handleMain('loginscreen:set', async (on) => {
+    const error = await syshost.setService(!!on, app.getPath('userData'));
+    if (!error) relaunch(); // the window changes role
+    return error;
   });
+  handleMain('remote:state', () => remoteState);
+  handleMain('remote:command', (cmd) => peer?.call('command', cmd));
+  ipcMain.on('mirror', (e, state) => { if (fromMain(e) && SYSTEM_HOST) { mirror = state; peer?.event('state', state); } });
   handleMain('autologin:set', async (on) => {
     // The keychain is open now; after an automatic sign-in it will not be.
     if (on) config.reseal(true);
@@ -246,13 +280,14 @@ function setupIpc() {
   handleMain('capture:select', (id) => { captureDisplayId = id; });
   handleMain('capture:native', nativeCapture);
   handleMain('audio:prepare', () => (process.platform === 'linux' ? audioLoopback.start() : process.platform === 'win32' ? { loopback: true } : null));
-  handleMain('clipboard:read', () => clipboard.readText());
-  handleMain('clipboard:write', (t) => clipboard.writeText(String(t)));
-  handleMain('attention', showMain);
-  for (const [name, fn] of Object.entries(files)) handleMain(`files:${name}`, fn);
+  // The SYSTEM host leaves files and the clipboard to the signed-in person's window.
+  handleMain('clipboard:read', () => (SYSTEM_HOST ? (peer?.open ? peer.call('clipboard:read').catch(() => '') : '') : clipboard.readText()));
+  handleMain('clipboard:write', (t) => (SYSTEM_HOST ? peer?.call('clipboard:write', String(t)).catch(() => {}) : clipboard.writeText(String(t))));
+  handleMain('attention', () => (SYSTEM_HOST ? peer?.event('attention') : showMain()));
+  for (const [name, fn] of Object.entries(files)) handleMain(`files:${name}`, SYSTEM_HOST ? (...a) => toFace(`files:${name}`, ...a) : fn);
 
   ipcMain.on('host:active', (e, on) => { if (fromMain(e)) hostActive(on); });
-  ipcMain.on('notify', (e, title, body) => { if (fromMain(e) && Notification.isSupported()) new Notification({ title, body, icon: ICON }).show(); });
+  ipcMain.on('notify', (e, title, body) => { if (fromMain(e)) (SYSTEM_HOST ? peer?.event('notify', { title, body }) : notify(title, body)); });
   ipcMain.on('input', (e, kind, a, b, c) => {
     const ctl = input.controller;
     if (!ctl || !fromMain(e)) return;
@@ -286,16 +321,129 @@ function setupIpc() {
   handleViewer('viewer:show-downloads', () => shell.openPath(app.getPath('downloads')));
 }
 
+const notify = (title, body) => { if (Notification.isSupported()) new Notification({ title, body, icon: ICON }).show(); };
+async function applyConfig(patch) {
+  const p = { ...patch };
+  delete p.devices; delete p.adopted;
+  if ('accessKey' in p) p.accessKey = config.seal(p.accessKey);
+  if (SYSTEM_HOST) delete p.startAtLogin; // the service decides
+  if (process.platform === 'win32' && !SYSTEM_HOST && p.startAtLogin && serviceNow === 'disabled') {
+    // Turned back on where the service is installed: the service is "always reachable".
+    if (!(await syshost.setService(true))) { relaunch(); return publicConfig(); }
+  }
+  config.set(p);
+  if ('startAtLogin' in p) { service.setAutostart(config.data.startAtLogin); updateTray(); }
+  if ('embeddedServer' in p || 'embeddedPort' in p) await applyEmbeddedServer();
+  pushConfig();
+  return publicConfig();
+}
+function relaunch() { turningOff = true; app.relaunch(); app.exit(0); }
+
+// --- Windows: the link between the SYSTEM host and the signed-in window -----
+function toFace(name, ...a) {
+  if (!peer?.open) throw new Error('Files can be used once someone has signed in on this computer.');
+  return peer.call(name, ...a);
+}
+const IDENTITY = ['deviceId', 'token', 'salt', 'name', 'server', 'askBeforeConnect', 'allowControl', 'allowClipboard', 'allowFiles', 'allowAudio'];
+async function startSystemHost() {
+  const secret = link.newSecret();
+  const handlers = {
+    'config:get': () => publicConfig(),
+    'config:set': (p) => applyConfig(p),
+    command: (cmd) => { mainWindow?.webContents.send('command', cmd); },
+    state: () => mirror,
+  };
+  const srv = await link.serve({
+    secret, handlers,
+    onPeer: (p, info) => {
+      peer = p;
+      p.on('close', () => { if (peer === p) peer = null; });
+      // The first window to connect hands over this computer's ID, so the ID
+      // people already know keeps working.
+      const id = info.identity;
+      if (!config.data.adopted && id && typeof id.token === 'string') {
+        const take = Object.fromEntries(IDENTITY.filter((k) => k in id).map((k) => [k, id[k]]));
+        config.set({ ...take, accessKey: config.seal(id.accessKey || null), adopted: true });
+        mainWindow?.reload();
+      }
+      p.event('config', publicConfig());
+      p.event('state', mirror);
+    },
+  });
+  let user = null; let written = 0;
+  const publish = () => {
+    let now = '';
+    try { now = syshost.consoleUser(); } catch (e) { console.error('Console user:', e.message); }
+    if (now === user && Date.now() - written < 30_000) return;
+    try { syshost.writeLink({ port: srv.port, secret, pid: process.pid }, now); user = now; written = Date.now(); } catch (e) { console.error('Link file:', e.message); }
+  };
+  publish();
+  setInterval(publish, 3000);
+}
+// FRONTEND: find the host, give it this window's ID once, then follow it.
+async function followHost() {
+  const handlers = {
+    'clipboard:read': () => clipboard.readText(),
+    'clipboard:write': (t) => clipboard.writeText(String(t)),
+    ...Object.fromEntries(Object.entries(files).map(([name, fn]) => [`files:${name}`, fn])),
+  };
+  for (;;) {
+    const l = syshost.readLink();
+    if (l) {
+      try {
+        const identity = { ...Object.fromEntries(IDENTITY.map((k) => [k, config.data[k]])), accessKey: config.unseal(config.data.accessKey) };
+        const onEvent = (name, data) => {
+          if (name === 'config') { machine = data; keepIdentity(); pushConfig(); }
+          else if (name === 'state') { remoteState = data || {}; mainWindow?.webContents.send('remote', remoteState); }
+          else if (name === 'attention') showMain();
+          else if (name === 'notify') notify(String(data?.title || 'BeamDesk'), String(data?.body || ''));
+        };
+        const p = await link.connect({ port: l.port, secret: l.secret, info: { identity }, handlers, onEvent });
+        peer = p;
+        const closed = new Promise((r) => p.once('close', r));
+        onEvent('config', await p.call('config:get')); onEvent('state', await p.call('state'));
+        await closed;
+      } catch (e) { console.error('BeamDesk service:', e.message); }
+      peer = null; remoteState = { linkDown: true };
+      mainWindow?.webContents.send('remote', remoteState); pushConfig();
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+// Keep a copy of the host's ID and password here, so this window can take
+// over with the same ID if the service is turned off.
+function keepIdentity() {
+  if (!machine) return;
+  const patch = {};
+  for (const k of IDENTITY) if (k in machine && machine[k] !== config.data[k]) patch[k] = machine[k];
+  if ((machine.accessKey || null) !== config.unseal(config.data.accessKey)) patch.accessKey = config.seal(machine.accessKey || null);
+  if (Object.keys(patch).length) config.set(patch);
+}
+async function faceSet(patch) {
+  const p = { ...patch };
+  delete p.devices;
+  if ('startAtLogin' in p) {
+    delete p.startAtLogin;
+    if (!patch.startAtLogin) { const error = await syshost.setService(false, app.getPath('userData')); if (!error) { config.set({ startAtLogin: false }); relaunch(); } }
+  }
+  if (Object.keys(p).length) {
+    if (!peer?.open) throw new Error('The BeamDesk service is not running.');
+    machine = await peer.call('config:set', p); keepIdentity();
+  }
+  pushConfig();
+  return publicConfig();
+}
+
 // --- Startup ---------------------------------------------------------------
 async function start() {
   config = new Config(path.join(app.getPath('userData'), 'beamdesk.json'), safeStorage);
   const server = serverArg(process.argv) || config.data.server || defaults.server;
   if (server !== config.data.server) config.set({ server });
-  if (app.isPackaged && config.data.startAtLogin) { try { service.setAutostart(true); } catch (e) { console.error('Autostart:', e.message); } }
+  if (!SYSTEM_HOST && app.isPackaged && (config.data.startAtLogin || FRONTEND)) { try { service.setAutostart(true); } catch (e) { console.error('Autostart:', e.message); } }
   if (config.data.startAtLogin && service.handOver()) { app.exit(0); return; }
-  const show = service.takeMarker() || !HIDDEN;
+  const show = !SYSTEM_HOST && (service.takeMarker() || !HIDDEN);
   if (process.env.BEAMDESK_SERVER) config.data.server = process.env.BEAMDESK_SERVER;
-  input = InputController.create();
+  input = SYSTEM_HOST && syshost.deskInput ? { controller: syshost.deskInput(), error: null } : FRONTEND ? { controller: null, error: null } : InputController.create();
 
   protocol.handle('app', (req) => {
     const name = decodeURIComponent(new URL(req.url).pathname);
@@ -322,16 +470,18 @@ async function start() {
 
   refreshDisplays();
   setupIpc();
-  await applyEmbeddedServer();
+  if (!FRONTEND) await applyEmbeddedServer();
+  if (SYSTEM_HOST) await startSystemHost();
   createMain(show);
-  createTray();
+  if (!SYSTEM_HOST) createTray();
+  if (FRONTEND) followHost();
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(ev, () => mainWindow.webContents.send('displays', refreshDisplays()));
   }
   powerMonitor.on('resume', () => mainWindow.webContents.send('wake'));
   powerMonitor.on('shutdown', () => { sessionEnding = true; });
   mainWindow.on('session-end', () => { sessionEnding = true; }); // Windows: signing out or shutting down
-  if (process.platform === 'linux' && autologin.lockAfterBoot()) console.log('Signed in by itself after a restart: screen locked.');
+  if (process.platform === 'linux' && !SYSTEM_HOST && autologin.lockAfterBoot()) console.log('Signed in by itself after a restart: screen locked.');
 }
 
 app.on('before-quit', () => { quitting = true; });
@@ -339,7 +489,7 @@ app.on('will-quit', () => {
   input.controller?.releaseAll(); audioLoopback.stop();
   // Closed, but meant to stay reachable: come back. Under systemd,
   // Restart=always does that; elsewhere start a new copy, hidden.
-  if (!config || !app.isPackaged || turningOff || sessionEnding) return;
+  if (!config || !app.isPackaged || turningOff || sessionEnding || SYSTEM_HOST) return; // the service restarts the host
   if (!config.data.startAtLogin) { service.stopService(); return; }
   if (service.underService()) return;
   app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--hidden'), '--hidden'] });

@@ -18,6 +18,25 @@ home-screen app. Connection logic without UI lives in
   The website's home page shows the same list under its Connect box. "Forget"
   removes one.
 
+## The phone app (`app/ui/app.html`, 1.1)
+
+The Android app and the iPhone home-screen app (manifest `start_url`) open
+`/app.html`, the phone version of the desktop home:
+
+- **Computers** tab: connect by ID; "Your computers" with online dots, ID,
+  "password saved", last used; tap to connect, "⋯" for Connect, Rename,
+  Forget the saved password, Remove.
+- **Settings** tab: your name (shown to the other computer), default quality
+  and view (the viewer's `quality`/`view` keys), server (Android: change it),
+  clear the list, about.
+- Connecting opens `/viewer.html?app#ID`; closing or ending goes back to
+  `/app.html`.
+- **Android:** passwords are remembered in the app's private storage
+  (`savePassword`/`password`/`forgetPassword` on the bridge), "Remember" is
+  ticked by default; a wrong saved password is forgotten. Back: from a
+  connection asks "End the connection?", from Settings goes to Computers,
+  from there leaves the app. iPhone: no password storage.
+
 The desktop app's "Recent computers" list has the same dots, over the app's
 own server connection; a change only swaps the dots, so a rename in progress
 is kept. Grey means not known yet (no server connection).

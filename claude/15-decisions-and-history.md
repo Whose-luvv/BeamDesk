@@ -57,9 +57,16 @@
 | 2026-12-19 | (this commit) | Google AdSense on the website and the browser-viewer toolbar, kept out of every installed app (`app/ui/shared/ads.js`); `/privacy` page; CSP exception for Google's ad domains |
 | 2026-12-21 | `71d7e46` | 1.0.3: desktop picture stays sharp while the screen moves; installers rebuilt |
 | 2026-12-22 | `94262af` | 1.0.4: bitrate no longer stuck low when heavy screen changes starve the encoder; installers rebuilt |
-| 2026-12-23 | (this commit) | 1.0.5: always reachable (comes back after quit, kill, crash, upgrade), reachable after a restart on Ubuntu (automatic login + lock), online/offline dots; installers rebuilt |
+| 2026-12-23 | `aab3366` | 1.0.5: always reachable (comes back after quit, kill, crash, upgrade), reachable after a restart on Ubuntu (automatic login + lock), online/offline dots; installers rebuilt |
+| 2026-12-23 | (this commit) | 1.1.0: sign-in and lock screen (Windows service, Ubuntu login-screen service), phone app home; installers rebuilt |
 
 ## Problems found during development (and fixed)
+
+- The window lost the host's first messages (settings, state) when they
+  arrived together with the welcome → listener set before any can arrive,
+  and both asked for once connected.
+- "Ask before connecting" never reached the window: the host did not report
+  a new question → reported at once.
 
 - Not reachable after closing BeamDesk: the tray's "Stop" and any deliberate
   quit ended it until the next login (systemd `Restart=on-failure`); a `.deb`

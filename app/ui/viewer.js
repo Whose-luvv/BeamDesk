@@ -12,7 +12,13 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const stage = $('stage'); const video = $('screen');
 const isMac = /Mac/.test(navigator.platform);
 
-let params = native ? await native.params() : { id: '', password: '', server: location.origin, name: window.AndroidApp ? 'Android device' : 'Web browser', label: '' };
+// Opened from the phone app (app.html): closing goes back there.
+const fromApp = !native && new URLSearchParams(location.search).has('app');
+const home = fromApp ? '/app.html' : '/';
+const myName = (!native && localStorage.getItem('beamdesk-name')) || (window.AndroidApp ? 'Android device' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : 'Web browser');
+let params = native ? await native.params() : { id: '', password: '', server: location.origin, name: myName, label: '' };
+// The Android app keeps passwords in its own private storage, as the desktop app does.
+const keeper = !native && typeof window.AndroidApp?.savePassword === 'function' ? window.AndroidApp : null;
 const view = new View(stage, $('canvas'), video);
 let session = null; let allowed = {}; let usedPassword = null; let dir = null;
 let readClip = native ? native.readClipboard : () => navigator.clipboard?.readText?.() ?? Promise.resolve('');
@@ -25,7 +31,7 @@ else if (navigator.userAgent.includes('Firefox')) readClip = () => Promise.resol
 function cover(title, text, { id = false, password = false, go = null, cancel = native ? 'Close' : null } = {}) {
   $('cover').hidden = false;
   $('cover-title').textContent = title; $('cover-text').textContent = text;
-  $('ask-id').hidden = !id; $('ask-password').hidden = !password; $('remember-row').hidden = !native;
+  $('ask-id').hidden = !id; $('ask-password').hidden = !password; $('remember-row').hidden = !native && !keeper;
   $('cover-go').hidden = !go; $('cover-go').textContent = go || '';
   $('cover-cancel').hidden = !cancel; $('cover-cancel').textContent = cancel || '';
   $('cover-card').classList.toggle('busy', !go); // still working on it
@@ -34,8 +40,8 @@ function cover(title, text, { id = false, password = false, go = null, cancel = 
 }
 let onGo = () => {};
 $('cover-card').onsubmit = (e) => { e.preventDefault(); onGo(); };
-$('cover-cancel').onclick = () => { session?.close(); if (native) native.close(); else askId(); };
-$('cover-close').onclick = () => { session?.close(); if (native) native.close(); else location.href = '/'; };
+$('cover-cancel').onclick = () => { session?.close(); if (native) native.close(); else if (fromApp) location.href = home; else askId(); };
+$('cover-close').onclick = () => { session?.close(); if (native) native.close(); else location.href = home; };
 
 function askId() {
   cover('Connect to a computer', 'Enter the ID shown in BeamDesk on the other computer.', { id: true, go: 'Connect', cancel: null });
@@ -77,7 +83,7 @@ function askPassword({ wrong, locked }) {
   } else if (params.password && !wrong) {
     usedPassword = params.password; params.password = ''; session.login(usedPassword); return;
   } else {
-    if (wrong) native?.badPassword();
+    if (wrong) { native?.badPassword(); keeper?.forgetPassword(params.id); }
     cover(params.label || params.id, wrong ? 'That password is not right. One-time passwords change after every session.' : 'Enter the password shown on the other computer.', { password: true, go: 'Connect' });
     $('password').select();
     if (wrong && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('cover-card').animate({ transform: ['none', 'translateX(-9px)', 'translateX(8px)', 'translateX(-5px)', 'translateX(3px)', 'none'] }, 380);
@@ -86,6 +92,7 @@ function askPassword({ wrong, locked }) {
 }
 
 function connect() {
+  if (keeper && !params.password) params.password = keeper.password(params.id) || '';
   resetInput();
   for (const id of ['list', 'transfers', 'log']) $(id).replaceChildren();
   dir = null; $('audio').srcObject = null; $('audio').muted = true; setPressed('sound', false);
@@ -113,7 +120,8 @@ function welcome(m) {
   $('bar').hidden = false; $('peer').textContent = label; document.title = `${label} - BeamDesk`;
   native?.setTitle(label);
   native?.connected({ label: m.name, password: $('remember').checked ? usedPassword : null });
-  if (!native) recent.remember(params.id, label);
+  if (!native) recent.remember(params.id, recent.list().find((d) => d.id === params.id)?.label || label);
+  if (keeper && $('remember').checked && usedPassword) keeper.savePassword(params.id, usedPassword);
   params.password = usedPassword; $('password').value = '';
   video.srcObject = session.videoStream; $('audio').srcObject = session.audioStream;
   video.play().catch(() => {});
@@ -476,4 +484,5 @@ window.addEventListener('pagehide', () => session?.close());
 // The website links here with the ID after the #.
 const linked = native ? '' : location.hash.replace(/\D/g, '');
 if (linked.length === 9) params = { ...params, id: linked, label: recent.list().find((d) => d.id === linked)?.label || linked };
+if (keeper) $('remember').checked = true;
 if (params.id) connect(); else askId();

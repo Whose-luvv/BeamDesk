@@ -81,6 +81,53 @@ Reaching a computer that sits at the login screen would need a system service
 
 The computer must be on and online. A locked screen works on Linux/X11.
 
+### Sign-in screen, lock screen and UAC: the system service (1.1)
+
+Like AnyDesk, BeamDesk can run before anyone signs in. A system service runs
+a hidden host with system rights; viewers connect to that host at every
+screen. The signed-in person's BeamDesk window becomes only its face.
+
+| | Windows | Linux (GDM) |
+| --- | --- | --- |
+| Service | `BeamDesk` (LocalSystem), `native/winservice/beamdesk-service.c`, built with MinGW (`native/winservice/build.sh`), shipped as `resources/beamdesk-service.exe` | `beamdesk-system.service` (root), written by the `.deb`, runs `app/linux-supervisor.js` as plain Node inside the BeamDesk binary |
+| Host | `BeamDesk.exe --system-host --no-sandbox` as SYSTEM in the console session, in a job object; restarted when it exits or the console session changes | `beamdesk --system-host --no-sandbox` as root on the display in front (`loginctl`: GDM's login screen or the signed-in Xorg session), moved when that changes (a viewer then reconnects) |
+| Covers | Sign-in screen after a restart, Windows+L lock screen, UAC prompts, Ctrl+Alt+Del (`SendSAS`, policy `SoftwareSASGeneration=1` set by the installer) | Login screen after a restart (needs `WaylandEnable=false`, set when turned on), lock screen |
+| On by default | Yes (per-machine installer) | No: Settings → "Also at the sign-in and lock screen" (pkexec) |
+| Data | `%ProgramData%\BeamDesk` (SYSTEM and Administrators only) | `/var/lib/beamdesk` |
+
+How it fits together (`app/main.js`: `SYSTEM_HOST`, `FRONTEND`):
+
+- **Host** (`--system-host`): own settings folder; no tray, no window shown;
+  the same `index.html`/`home.js` runs hidden and reports password, sessions,
+  chat and questions (`publish()`), and takes orders (`onCommand`).
+- **Link** (`app/link.js`): WebSocket on 127.0.0.1 with a random secret in a
+  file only the signed-in person can read (Windows: `link.json` with an ACL
+  for that user; Linux: `/run/beamdesk/link-<uid>.json`, mode 400, owned by
+  them, in a root-only folder). One window at a time.
+- **Window** (FRONTEND, chosen at start when the service is installed and not
+  disabled): shows the host's ID, password, sessions and "ask before
+  connecting" (`app/ui/remote-host.js` stands in for `Host`), changes its
+  settings, and keeps a copy of its ID and password so it can take over with
+  the same ID if the service is turned off.
+- **ID:** the host has none of its own; the first window that connects hands
+  over its ID, token and permanent password (`adopted`).
+- **Files and clipboard** run in the window, as the signed-in person, never as
+  SYSTEM or root. Nobody signed in: "Files can be used once someone has signed
+  in on this computer." The host-side "Send file" button is hidden in the
+  window.
+- **Input on Windows** runs in `app/input/desk-helper.js` (plain Node), whose
+  thread follows the input desktop (`OpenInputDesktop`/`SetThreadDesktop`);
+  the main process owns windows and cannot. Capture uses Chromium's GDI/DXGI
+  capturers, which switch desktops; Windows Graphics Capture is turned off for
+  the host.
+- **No SYSTEM UI:** no window, file dialog or file access runs as SYSTEM, so
+  the service cannot be used to gain rights on the computer.
+- **Turning it off:** Settings checkbox or "Always reachable" off in the
+  window → `sc stop`/`start= disabled` (UAC) or `systemctl disable --now`
+  (pkexec); BeamDesk restarts in its normal role.
+- **Test mode:** `BEAMDESK_LINK_DIR` (and `BEAMDESK_SYSTEM_DIR`,
+  `BEAMDESK_SESSION_UID`) run both roles on Linux as a normal user.
+
 ## Settings (`app/config.js`)
 
 `server, deviceId, token, name, salt, accessKey, embeddedServer, embeddedPort,

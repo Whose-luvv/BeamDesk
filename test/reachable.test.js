@@ -89,3 +89,48 @@ test('a test profile gets its own systemd unit, never the real one', () => {
   assert.equal(loadService().UNIT, 'beamdesk.service');
   assert.match(loadService({ BEAMDESK_PROFILE: '/tmp/x' }).UNIT, /^beamdesk-[0-9a-f]{8}\.service$/);
 });
+
+test('Linux: the root host goes to the display in front, the login screen included', () => {
+  const { frontSession, parseShow, target } = require('../app/linux-supervisor');
+  const show = (o) => parseShow(Object.entries(o).map(([k, v]) => `${k}=${v}`).join('\n'));
+  const greeter = show({ Id: 'c1', User: '128', Seat: 'seat0', State: 'active', Remote: 'no', Class: 'greeter', Type: 'x11', Display: ':0' });
+  const ssh = show({ Id: '5', User: '1000', Seat: '', State: 'active', Remote: 'yes', Class: 'user', Type: 'tty', Display: '' });
+  const user = show({ Id: '7', User: '1000', Seat: 'seat0', State: 'active', Remote: 'no', Class: 'user', Type: 'x11', Display: ':1' });
+  // GDM does not tell logind the display: it is read from the session's processes.
+  const proc = fs.mkdtempSync(path.join(os.tmpdir(), 'bdp-'));
+  fs.mkdirSync(path.join(proc, '42')); fs.writeFileSync(path.join(proc, '42', 'environ'), 'USER=lav\0XDG_SESSION_ID=7\0DISPLAY=:1\0XAUTHORITY=/run/user/1000/gdm/Xauthority\0');
+  fs.mkdirSync(path.join(proc, 'self'));
+  const { sessionX } = require('../app/linux-supervisor');
+  assert.deepEqual(sessionX('7', proc), { display: ':1', xauth: '/run/user/1000/gdm/Xauthority' }); assert.equal(sessionX('8', proc), null);
+  const t0 = target(frontSession([{ ...user, Display: '' }]), (id) => sessionX(id, proc));
+  assert.equal(t0.env.DISPLAY, ':1'); assert.equal(t0.env.XAUTHORITY, '/run/user/1000/gdm/Xauthority');
+  fs.rmSync(proc, { recursive: true });
+  const none = () => null;
+  const t1 = target(frontSession([ssh, greeter]), none);
+  assert.equal(t1.env.DISPLAY, ':0'); assert.equal(t1.env.BEAMDESK_SESSION_UID, '', 'nobody signed in');
+  const t2 = target(frontSession([ssh, { ...greeter, State: 'online' }, user]), none);
+  assert.equal(t2.env.DISPLAY, ':1'); assert.equal(t2.env.BEAMDESK_SESSION_UID, '1000'); assert.notEqual(t1.key, t2.key, 'signing in moves the host');
+  assert.match(target(frontSession([{ ...greeter, Type: 'wayland', Display: '' }]), none).why, /Xorg/);
+  assert.match(target(frontSession([ssh])).why, /nobody/);
+});
+
+test('Linux: the login screen is switched to Xorg, and the link file is for one person only', (t) => {
+  const { withXorg } = require('../app/linuxhost');
+  const out = withXorg('[daemon]\n#WaylandEnable=false\nWaylandEnable=true\n\n[security]\n');
+  assert.equal(out, '[daemon]\nWaylandEnable=false\n#WaylandEnable=false\n\n[security]\n');
+  assert.equal(withXorg(out), out, 'twice is the same');
+  assert.match(withXorg('[security]\n'), /^\[daemon\]\nWaylandEnable=false\n/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bdl-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const old = process.env.BEAMDESK_LINK_DIR; process.env.BEAMDESK_LINK_DIR = dir;
+  try {
+    delete require.cache[require.resolve('../app/linuxhost')];
+    const lh = require('../app/linuxhost');
+    assert.equal(lh.serviceState(), 'running', 'test mode');
+    fs.symlinkSync('/etc/passwd', path.join(dir, `.link-${process.getuid()}.${process.pid}.tmp`)); // planted: removed, never followed
+    lh.writeLink({ port: 1234, secret: 's'.repeat(64) }, String(process.getuid()));
+    assert.equal(fs.statSync(lh.linkFile(process.getuid())).mode & 0o777, 0o400);
+    assert.deepEqual(lh.readLink(), { port: 1234, secret: 's'.repeat(64) });
+    lh.writeLink({ port: 1, secret: 'x' }, ''); // login screen: nobody to tell
+    assert.equal(lh.readLink().port, 1234);
+  } finally { if (old === undefined) delete process.env.BEAMDESK_LINK_DIR; else process.env.BEAMDESK_LINK_DIR = old; delete require.cache[require.resolve('../app/linuxhost')]; }
+});

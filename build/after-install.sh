@@ -51,6 +51,28 @@ if apparmor_status --enabled > /dev/null 2>&1; then
   fi
 fi
 
+# BeamDesk (not electron-builder): the system service that keeps BeamDesk
+# reachable at the login screen (app/linux-supervisor.js). Written on every
+# install, turned on only from BeamDesk's Settings; an upgrade restarts it.
+cat > /lib/systemd/system/beamdesk-system.service <<'UNIT'
+[Unit]
+Description=BeamDesk at the login screen
+After=systemd-logind.service display-manager.service
+
+[Service]
+Environment=ELECTRON_RUN_AS_NODE=1
+ExecStart=/opt/BeamDesk/beamdesk /opt/BeamDesk/resources/app.asar.unpacked/app/linux-supervisor.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=graphical.target
+UNIT
+if hash systemctl 2>/dev/null; then
+  systemctl daemon-reload 2>/dev/null || true
+  systemctl try-restart beamdesk-system.service 2>/dev/null || true
+fi
+
 # BeamDesk (not electron-builder): an upgrade replaced the files under a
 # running copy. Restart it for every signed-in user who keeps it reachable,
 # so it runs the new version at once instead of waiting for the next login.

@@ -26,7 +26,9 @@
 
 | Item | Notes |
 | --- | --- |
-| Login-screen access (system service) | Reach a computer that sits at the login screen without automatic login, as TeamViewer does: a root/SYSTEM service that captures the login screen (GDM on X11; Winlogon desktop on Windows). Large: separate privileged host process. Until then: "Reachable after a restart too" on Ubuntu, Autologon on Windows ([06](06-desktop-app.md)) |
+| Check the Windows service on a real PC | Built and packaged from Linux, not yet run on Windows (1.1.0). Check: sign-in screen after a restart, Windows+L, a UAC prompt, Ctrl+Alt+Del, files after signing in; log in `%ProgramData%\BeamDesk\service.log` |
+| Check the Ubuntu login-screen service after a real restart | Supervisor and roles tested in test mode; GDM on Xorg and the move at sign-in need a real machine |
+| Sound from the Linux root host | The root host cannot reach the signed-in person's PulseAudio; forward it through the window |
 | Windows keep-alive task and relaunch | Built from Linux; not yet run on a real Windows PC. Check: End task → back within a minute; `schtasks /Query /TN "BeamDesk keep reachable"` |
 | TURN relay | Needed for the 10–20 % of networks without a direct path. Free option: coturn on a free-tier VM; paid: hosted TURN |
 | Render Starter plan | More CPU, no sleep, persistent disk; recommended before many users |

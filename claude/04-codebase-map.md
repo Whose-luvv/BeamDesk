@@ -7,7 +7,7 @@ where the weight is.
 
 | File | Purpose |
 | --- | --- |
-| `package.json` | Version (1.0.5), scripts, dependencies, electron-builder config (`build`) |
+| `package.json` | Version (1.1.0), scripts, dependencies, electron-builder config (`build`) |
 | `package-lock.json` | Locked dependency versions |
 | `README.md` | Short user-facing guide |
 | `render.yaml` | Render blueprint: service, region, env vars |
@@ -35,6 +35,11 @@ where the weight is.
 | --- | --- |
 | `main.js` | Starts the app: settings, server address, single instance, `app://beamdesk` protocol for the UI, permissions, screen picker, tray, IPC handlers, embedded server, Chromium switches for low delay |
 | `config.js` | Settings file `beamdesk.json` in the user data folder; `seal`/`unseal` secrets with the OS keychain (`safeStorage`), or without it (`plainSecrets`, `reseal()`) |
+| `link.js` | Host ↔ window link of the system service (WebSocket on 127.0.0.1 with a secret) |
+| `syshost.js`, `winhost.js`, `linuxhost.js` | System service per platform: state, turn on/off (UAC / pkexec), link file, console user; Windows input helper |
+| `linux-supervisor.js` | Root supervisor: keeps the host on the display in front |
+| `input/desk-helper.js` | Windows: input from a thread on the input desktop (sign-in, lock, UAC), Ctrl+Alt+Del |
+| `winservice/beamdesk-service.exe` | Built Windows service (source in `native/winservice/`) |
 | `autologin.js` | "Reachable after a restart": GDM automatic login through `pkexec` (`withAutoLogin()` edits `custom.conf`), lock the screen after such a start |
 | `defaults.json` | Default server address baked into builds |
 | `service.js` | Always reachable: systemd user unit on Linux (`Restart=always`), autostart `.desktop` without systemd, login item on Windows/macOS, Task Scheduler keep-alive task on Windows; `stopService()` |
@@ -72,6 +77,8 @@ where the weight is.
 
 | File | Purpose |
 | --- | --- |
+| `remote-host.js` (in `app/ui/`) | The window's stand-in for `Host` when the service's host serves viewers |
+| `app.html`, `app.js`, `app.css` (in `app/ui/`) | The phone app home: computers, settings |
 | `signaling.js` | WebSocket to the server with automatic reconnect; `serverUrl()` turns any address into a `ws(s)://…/ws` URL |
 | `presence.js` | Online/offline dots (`Presence` over a `watch` subscription, `dot()`), and `recent`: computers a browser connected to |
 | `auth.js` | scrypt key, HMAC proofs bound to DTLS fingerprints, random passwords, `Lockout` |
@@ -98,5 +105,5 @@ where the weight is.
 | `build/installer.nsh` | Windows uninstaller: removes the keep-alive task |
 | `deploy/` | Self-hosting with Docker: `Dockerfile`, `docker-compose.yml` (server + Caddy HTTPS + coturn TURN), `turnserver.conf`, `.env.example` |
 | `scripts/start.js` | `npm start` launcher (see [03-setup-and-run.md](03-setup-and-run.md)) |
-| `downloads/` | Installers served by the website (Git LFS): `.deb`, `.exe`, `.apk` for 1.0.5 |
+| `downloads/` | Installers served by the website (Git LFS): `.deb`, `.exe`, `.apk` for 1.1.0 |
 | `test/` | Unit tests (see [12-testing.md](12-testing.md)) |

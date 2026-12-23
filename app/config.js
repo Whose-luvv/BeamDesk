@@ -16,6 +16,8 @@ const DEFAULTS = {
   // typed the password at the computer. The file itself is readable only by
   // this user.
   plainSecrets: false,
+  // Windows SYSTEM host: took over the ID of the first window that connected.
+  adopted: false,
 };
 
 class Config {

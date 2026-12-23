@@ -1,0 +1,45 @@
+/* The BeamDesk app on phones and tablets (app.html). */
+html, body { min-height: 100%; }
+body { padding: 0 0 calc(76px + env(safe-area-inset-bottom)); -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }
+body > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: calc(12px + env(safe-area-inset-top)) 18px 12px; background: #000; border-bottom: 1px solid var(--line); }
+header h1 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.03em; flex: 1; }
+header .mark { width: 30px; height: 30px; }
+#status { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--soft); }
+#status i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--soft); }
+#status.up i { background: #1f9d55; box-shadow: none; } #status.down i { background: #e0352b; box-shadow: none; }
+
+main { max-width: 640px; margin: 0 auto; padding: 16px 16px 0; }
+.tab { display: flex; flex-direction: column; gap: 14px; animation: rise .35s var(--ease); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+.card.inverse { background: var(--bg); }
+.card h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
+.card label { margin-top: 4px; }
+input, select { font-size: 17px; padding: 13px 14px; width: 100%; box-sizing: border-box; }
+#remote-id { font-size: 30px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+button.big { padding: 15px; font-size: 17px; border-radius: 12px; }
+#connect-error { min-height: 1.3em; margin: 0; }
+
+.computers { list-style: none; margin: 4px 0 0; padding: 0; }
+.computers li { display: flex; align-items: center; border-top: 1px solid var(--line); }
+.computers li:first-child { border-top: 0; }
+.computers .pick { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 13px 4px; cursor: pointer; border-radius: 10px; }
+.computers .pick:active { background: var(--fill); }
+.computers .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.computers .name { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.computers .meta { color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.computers .more { all: unset; cursor: pointer; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); font-size: 22px; line-height: 1; }
+.computers .more:active { background: var(--fill); }
+.computers .dot { width: 10px; height: 10px; }
+.empty { text-align: center; padding: 18px 8px 8px; } .empty p { margin: 4px 0; }
+
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs button { all: unset; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 0 10px; font-size: 12px; color: var(--soft); cursor: pointer; }
+.tabs button[aria-current] { color: var(--ink); font-weight: 600; }
+.tabs svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+
+dialog.sheet { margin: auto auto 0; width: 100%; max-width: 640px; box-sizing: border-box; border: 0; border-radius: 22px 22px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); background: var(--card); color: var(--ink); animation: up .3s var(--ease); }
+dialog.sheet::backdrop { background: rgb(0 0 0 / .55); }
+dialog.sheet form { display: flex; flex-direction: column; gap: 10px; }
+dialog.sheet h2 { margin: 0; font-size: 20px; overflow: hidden; text-overflow: ellipsis; } dialog.sheet p { margin: 0 0 6px; }
+dialog.sheet button { padding: 14px; font-size: 16px; border-radius: 12px; }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }

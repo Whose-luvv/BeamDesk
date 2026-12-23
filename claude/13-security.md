@@ -60,6 +60,14 @@ meta tag and header technically permit it there too.
   connect.
 - **Windows:** cannot control administrator windows or the secure desktop
   (Ctrl+Alt+Del, UAC prompts); Windows forbids it for normal programs.
+- **System service (1.1):** the host runs as SYSTEM (Windows) or root (Linux)
+  so it can show the sign-in and lock screens. It shows no window or file
+  dialog and touches no files: those run in the signed-in person's window,
+  with their rights. Its link to that window needs a secret only that person
+  can read. A viewer with the BeamDesk password sees the sign-in screen but
+  still needs the computer's own password to sign in. Windows installs per
+  machine (Program Files), so normal users cannot change the files the
+  service runs.
 - **Online dots:** anyone who knows an ID can see whether it is online
   (`watch`), just as `connect` already answered `offline`. Limited to 100 IDs a
   call and 30 calls a minute per address; IDs are random among 900 million.

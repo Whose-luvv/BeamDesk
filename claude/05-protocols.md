@@ -126,6 +126,18 @@ Separate `RTCPeerConnection` per link. The giving viewer offers with
 `lsignal {lid, data}` with `data = {sdp}` or `{cand}`. A viewer queues `link`
 messages that arrive before its `welcome` and handles them afterwards.
 
+## 5.4b Host ↔ window link (system service, `app/link.js`)
+
+127.0.0.1 WebSocket. First message `{ t: 'hello', secret, info: { identity } }`,
+answered `{ t: 'welcome' }` or closed with 4001. Then `{ t: 'call', id, name,
+args }` → `{ t: 'reply', id, ok, value | error }` both ways, and `{ t: 'event',
+name, data }`. Bytes travel as `{ $b: base64 }`.
+
+| Direction | Calls / events |
+| --- | --- |
+| window → host | `config:get`, `config:set`, `command` (`newPassword`, `say`, `close`, `answer`, `permissions`, `endAll`), `state` |
+| host → window | `files:*`, `clipboard:read`, `clipboard:write`; events `config`, `state` (password, online, status, sessions, asking), `notify`, `attention` |
+
 ## 5.5 HTTP endpoints
 
 | Method and path | Answer |

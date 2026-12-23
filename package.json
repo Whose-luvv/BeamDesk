@@ -1,7 +1,7 @@
 {
   "name": "beamdesk",
   "productName": "BeamDesk",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "description": "Low-latency, self-hosted remote desktop",
   "author": "BeamDesk",
   "license": "MIT",
@@ -38,11 +38,13 @@
       "app/**/*",
       "server/**/*",
       "!app/capture/convert.c",
+      "!app/winservice/**",
       "package.json"
     ],
     "asarUnpack": [
       "**/*.node",
-      "app/capture/*.so"
+      "app/capture/*.so",
+      "app/linux-supervisor.js"
     ],
     "linux": {
       "target": [
@@ -77,17 +79,24 @@
         "libxkbcommon0",
         "pulseaudio-utils"
       ],
-      "afterInstall": "build/after-install.sh"
+      "afterInstall": "build/after-install.sh",
+      "afterRemove": "build/after-remove.sh"
     },
     "win": {
       "target": [
         "nsis"
       ],
+      "extraResources": [
+        {
+          "from": "app/winservice/beamdesk-service.exe",
+          "to": "beamdesk-service.exe"
+        }
+      ],
       "icon": "app/icon.png"
     },
     "nsis": {
       "oneClick": true,
-      "perMachine": false,
+      "perMachine": true,
       "runAfterFinish": true,
       "include": "build/installer.nsh"
     },

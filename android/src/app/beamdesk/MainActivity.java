@@ -27,8 +27,9 @@ import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Shows the viewer served by the user's BeamDesk server, and gives it the
- *  things a web page cannot do: save to Downloads and use the clipboard. */
+/** Shows the BeamDesk app (app.html: your computers, settings) and viewer
+ *  served by the user's BeamDesk server, and gives them the things a web page
+ *  cannot do: save to Downloads, use the clipboard, keep passwords privately. */
 public class MainActivity extends Activity {
   private static final int PICK_FILES = 1;
   private WebView web;
@@ -72,7 +73,7 @@ public class MainActivity extends Activity {
     if (base.isEmpty()) askServer(null); else open();
   }
 
-  private void open() { web.loadUrl(base + "/viewer.html"); }
+  private void open() { web.loadUrl(base + "/app.html"); }
 
   static String normalize(String in) {
     String s = in.trim().replaceAll("/+$", "");
@@ -115,11 +116,19 @@ public class MainActivity extends Activity {
     picker = null;
   }
 
+  // Back: from a connection to the app's home (asks first); from Settings to
+  // the list of computers; from there out of the app.
   @Override public void onBackPressed() {
-    new AlertDialog.Builder(this).setMessage("Leave BeamDesk? This ends the connection.")
-      .setPositiveButton("Leave", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { finish(); } })
-      .setNeutralButton("Change server", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { askServer(null); } })
-      .setNegativeButton("Stay", null).show();
+    String url = String.valueOf(web.getUrl());
+    if (url.contains("/viewer.html")) {
+      new AlertDialog.Builder(this).setMessage("End the connection?")
+        .setPositiveButton("End", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { web.loadUrl(base + "/app.html"); } })
+        .setNegativeButton("Stay", null).show();
+      return;
+    }
+    web.evaluateJavascript("window.beamdeskBack ? window.beamdeskBack() : false", new ValueCallback<String>() {
+      @Override public void onReceiveValue(String handled) { if (!"true".equals(handled)) finish(); }
+    });
   }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 
@@ -129,6 +138,19 @@ public class MainActivity extends Activity {
     private final Map<Integer, OutputStream> streams = new HashMap<Integer, OutputStream>();
     private int next = 1;
     private ClipboardManager clipboard() { return (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE); }
+    private android.content.SharedPreferences passwords() { return getSharedPreferences("passwords", MODE_PRIVATE); }
+
+    @JavascriptInterface public String server() { return base; }
+    @JavascriptInterface public void changeServer() { runOnUiThread(new Runnable() { @Override public void run() { askServer(null); } }); }
+    @JavascriptInterface public String version() {
+      try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+    }
+    // Remembered passwords live in this app's private storage, per server.
+    private String key(String id) { return base + "|" + id; }
+    @JavascriptInterface public void savePassword(String id, String password) { passwords().edit().putString(key(id), password).apply(); }
+    @JavascriptInterface public String password(String id) { return passwords().getString(key(id), ""); }
+    @JavascriptInterface public boolean hasPassword(String id) { return passwords().contains(key(id)); }
+    @JavascriptInterface public void forgetPassword(String id) { passwords().edit().remove(key(id)).apply(); }
 
     @JavascriptInterface public String readClipboard() {
       ClipData c = clipboard().getPrimaryClip();

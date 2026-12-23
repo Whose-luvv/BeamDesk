@@ -53,5 +53,9 @@ export const recent = {
     const l = [{ id, label: String(label || id).slice(0, 60), lastUsed: Date.now() }, ...recent.list().filter((d) => d.id !== id)].slice(0, 20);
     try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* private mode */ }
   },
+  rename(id, label) {
+    const l = recent.list().map((d) => (d.id === id ? { ...d, label: String(label).slice(0, 60) } : d));
+    try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* private mode */ }
+  },
   forget(id) { try { localStorage.setItem(KEY, JSON.stringify(recent.list().filter((d) => d.id !== id))); } catch { /* private mode */ } },
 };

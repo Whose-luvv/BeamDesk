@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BeamDesk</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="BeamDesk">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<!-- The BeamDesk app on phones and tablets (Android app, iPhone home screen):
+     the same home as the desktop app's, for connecting to computers. -->
+<header class="on-black">
+  <h1><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M26 46h12v10H26z"/><path class="foot" d="M17 57h30"/><rect x="3" y="5" width="58" height="43" rx="13"/><g class="eyes"><ellipse cx="22" cy="22" rx="4" ry="5.500"/><ellipse cx="42" cy="22" rx="4" ry="5.500"/></g><path class="smile" d="M21 33.500c5.500 7 16.500 7 22 0"/></svg>BeamDesk</h1>
+  <p id="status" class="small" role="status"><i></i><span>Connecting…</span></p>
+</header>
+
+<main>
+  <section id="tab-home" class="tab">
+    <form id="connect" class="card inverse">
+      <h2>Connect to a computer</h2>
+      <p class="small soft">Enter the ID shown in BeamDesk on that computer.</p>
+      <label for="remote-id" class="small soft">Remote ID</label>
+      <input id="remote-id" inputmode="numeric" autocomplete="off" placeholder="000 000 000" maxlength="11" enterkeyhint="go">
+      <p id="connect-error" class="small bad" role="alert"></p>
+      <button class="primary big">Connect</button>
+    </form>
+
+    <section class="card">
+      <div class="row"><h2 class="grow">Your computers</h2><span id="count" class="small soft"></span></div>
+      <ul id="computers" class="computers"></ul>
+      <div id="empty" class="empty" hidden>
+        <p>No computers yet.</p>
+        <p class="small soft">Every computer you connect to appears here, with a green dot when it is online.</p>
+      </div>
+    </section>
+  </section>
+
+  <section id="tab-settings" class="tab" hidden>
+    <section class="card">
+      <h2>You</h2>
+      <label for="s-name" class="small soft">Your name, as the other computer shows it</label>
+      <input id="s-name" maxlength="60" autocomplete="off" enterkeyhint="done">
+    </section>
+    <section class="card">
+      <h2>Picture</h2>
+      <label for="s-quality" class="small soft">Quality</label>
+      <select id="s-quality">
+        <option value="balanced">Original quality</option>
+        <option value="speed">Fastest</option>
+        <option value="sharp">Lossless-like</option>
+      </select>
+      <label for="s-view" class="small soft">Start with</label>
+      <select id="s-view">
+        <option value="fit">Fit to the screen</option>
+        <option value="1">Original size</option>
+      </select>
+    </section>
+    <section class="card">
+      <h2>Connection server</h2>
+      <p id="s-server" class="small soft"></p>
+      <button id="s-server-change" type="button" hidden>Change server</button>
+    </section>
+    <section class="card">
+      <h2>Your computers</h2>
+      <p id="s-saved" class="small soft"></p>
+      <button id="s-clear" type="button" class="danger">Clear the list</button>
+    </section>
+    <section class="card">
+      <h2>About</h2>
+      <p class="small soft" id="s-about"></p>
+      <p class="small"><a href="/" id="s-site">Website</a> · <a href="/privacy">Privacy</a></p>
+    </section>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="BeamDesk">
+  <button data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16v4"/></svg>Computers</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button>
+</nav>
+
+<dialog id="menu" class="sheet">
+  <form method="dialog">
+    <h2 id="menu-title"></h2>
+    <p id="menu-id" class="small soft"></p>
+    <button value="connect" class="primary big">Connect</button>
+    <button value="rename">Rename</button>
+    <button value="password" id="menu-password" hidden>Forget the saved password</button>
+    <button value="forget" class="danger">Remove from the list</button>
+    <button value="cancel" class="quiet">Cancel</button>
+  </form>
+</dialog>
+<dialog id="rename" class="sheet">
+  <form method="dialog">
+    <h2>Rename</h2>
+    <input id="rename-input" maxlength="60" autocomplete="off" aria-label="Name" enterkeyhint="done">
+    <button value="save" class="primary big">Save</button>
+    <button value="cancel" class="quiet">Cancel</button>
+  </form>
+</dialog>
+</body>
+</html>
