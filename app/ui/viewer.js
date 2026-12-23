@@ -3,6 +3,7 @@ import { serverUrl } from './shared/signaling.js';
 import { View } from './view.js';
 import { setupTouch } from './touch.js';
 import { mountAd, AD_SLOTS } from './shared/ads.js';
+import { Presence, dot, recent } from './shared/presence.js';
 
 // Runs in the app (window.native is set) and as a plain web page from the server.
 const native = window.native || null;
@@ -28,6 +29,7 @@ function cover(title, text, { id = false, password = false, go = null, cancel = 
   $('cover-go').hidden = !go; $('cover-go').textContent = go || '';
   $('cover-cancel').hidden = !cancel; $('cover-cancel').textContent = cancel || '';
   $('cover-card').classList.toggle('busy', !go); // still working on it
+  if (!id) hideSaved();
   if (id) $('id-input').focus(); else if (password) $('password').focus(); else if (go) $('cover-go').focus();
 }
 let onGo = () => {};
@@ -40,9 +42,35 @@ function askId() {
   onGo = () => {
     const id = $('id-input').value.replace(/\D/g, '');
     if (id.length !== 9) { $('cover-text').textContent = 'An ID has 9 digits.'; return; }
-    params = { ...params, id, label: id }; connect();
+    params = { ...params, id, label: recent.list().find((d) => d.id === id)?.label || id }; connect();
   };
+  showSaved();
 }
+
+// --- computers this browser connected to, with online dots ---
+let watcher = null;
+function showSaved() {
+  const list = native ? [] : recent.list();
+  $('saved-box').hidden = !list.length;
+  if (!list.length) { hideSaved(); return; }
+  if (!watcher) {
+    try { watcher = new Presence(serverUrl(params.server)); watcher.addEventListener('change', showDots); } catch { watcher = null; }
+  }
+  watcher?.watch(list.map((d) => d.id));
+  $('saved').replaceChildren(...list.map((d) => {
+    const pick = el('button', { type: 'button', className: 'pick', title: `Connect to ${d.label}` },
+      dot(watcher?.state(d.id)), el('span', { className: 'name', textContent: d.label }), el('span', { className: 'num', textContent: groups(d.id) }));
+    pick.onclick = () => { params = { ...params, id: d.id, label: d.label }; connect(); };
+    const forget = el('button', { type: 'button', className: 'forget', textContent: 'Forget', title: `Remove ${d.label} from this list` });
+    forget.onclick = () => { recent.forget(d.id); showSaved(); };
+    const li = el('li', {}, pick, forget);
+    li.dataset.id = d.id;
+    return li;
+  }));
+}
+function showDots() { for (const li of $('saved').children) li.querySelector('.dot').replaceWith(dot(watcher?.state(li.dataset.id))); }
+function hideSaved() { $('saved-box').hidden = true; watcher?.close(); watcher = null; }
+const groups = (id) => id.replace(/(\d{3})(?=\d)/g, '$1 ');
 function askPassword({ wrong, locked }) {
   if (locked) {
     cover('Locked', `Too many wrong passwords. Try again in ${Math.ceil(locked / 60000)} min.`, { password: true, go: 'Try again' });
@@ -85,6 +113,7 @@ function welcome(m) {
   $('bar').hidden = false; $('peer').textContent = label; document.title = `${label} - BeamDesk`;
   native?.setTitle(label);
   native?.connected({ label: m.name, password: $('remember').checked ? usedPassword : null });
+  if (!native) recent.remember(params.id, label);
   params.password = usedPassword; $('password').value = '';
   video.srcObject = session.videoStream; $('audio').srcObject = session.audioStream;
   video.play().catch(() => {});
@@ -446,5 +475,5 @@ window.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('d
 window.addEventListener('pagehide', () => session?.close());
 // The website links here with the ID after the #.
 const linked = native ? '' : location.hash.replace(/\D/g, '');
-if (linked.length === 9) params = { ...params, id: linked, label: linked };
+if (linked.length === 9) params = { ...params, id: linked, label: recent.list().find((d) => d.id === linked)?.label || linked };
 if (params.id) connect(); else askId();

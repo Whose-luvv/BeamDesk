@@ -25,20 +25,66 @@ no background throttling, no "occluded window" throttling, autoplay allowed,
 
 ## Staying reachable (`app/service.js`)
 
+"Always reachable" (`startAtLogin`, on by default) means: running from
+sign-in on, and back by itself whenever it is closed, quit, killed or crashes.
+Turning the setting off (Settings, or the tray's "Turn off remote access…",
+which asks first) is the only way to stop it.
+
 - **Linux with systemd:** a user unit `~/.config/systemd/user/beamdesk.service`
   runs `beamdesk --hidden --service` in the graphical session with
-  `Restart=on-failure`. Opening the app by hand while the unit exists hands
-  over to systemd so it stays supervised.
-- **Linux without systemd:** an autostart `.desktop` file.
-- **Windows and macOS:** a login item with `--hidden`.
+  `Restart=always` (2 s). Quit, `kill`, End process or a crash: back online in
+  about 3 s. Logging out, shutting down and `systemctl stop` do not restart it;
+  turning it off runs `systemctl --user stop` (`stopService()`). Opening the
+  app by hand while the unit exists hands over to systemd so it stays
+  supervised. Installing a new `.deb` restarts the unit for every signed-in
+  user who has it enabled (`build/after-install.sh`), so the new version runs
+  at once.
+- **Linux without systemd, Windows, macOS:** a login item (autostart
+  `.desktop` on Linux) with `--hidden`; quitting relaunches a hidden copy
+  (`will-quit` in `main.js`, not while the session ends).
+- **Windows also:** a Task Scheduler task "BeamDesk keep reachable" in the
+  user's own scheduler (no admin): at sign-in and every minute, also on
+  battery, no time limit. Brings it back within a minute after End task. A
+  second copy exits at once (single instance). The uninstaller removes it
+  (`build/installer.nsh`).
+- A test profile (`BEAMDESK_PROFILE`) gets its own unit name
+  `beamdesk-<hash>.service` with its profile and display in `Environment=`,
+  so tests never touch the real unit. `--no-sandbox` is kept in the unit when
+  the app was started with it.
 
-The computer must be on, logged in (the login screen cannot be controlled)
-and online. A locked screen works.
+### After a restart
+
+After a restart the computer waits at the login screen, where no user program
+can run, so BeamDesk starts only once someone signs in. On Linux with GDM
+(Ubuntu) Settings offers **"Reachable after a restart too"** (`app/autologin.js`):
+
+- Turns on GDM automatic login for this user in `/etc/gdm3/custom.conf`
+  (`[daemon] AutomaticLoginEnable=true`, `AutomaticLogin=<user>`), written with
+  `pkexec install`, so it asks for the administrator password once. Every
+  other line stays as it was; turning it off removes the two lines.
+- After such a start (uptime under 10 min, once per session, marker in
+  `$XDG_RUNTIME_DIR`) BeamDesk locks the screen at once (`loginctl
+  lock-session`, GNOME's ScreenSaver as fallback). The computer is reachable;
+  whoever sits at it still needs the password. The lock screen can be seen
+  and typed into remotely on X11.
+- The keychain stays locked after an automatic login, and asking it would
+  freeze BeamDesk until somebody typed the password at the computer. So the
+  secrets move out of the keychain (`plainSecrets`, `Config.reseal()`) while it
+  is still open, into the settings file (mode 600). Turning the option off
+  moves them back.
+
+On Windows the lock screen is a secure desktop that a user program can neither
+see nor control, so BeamDesk does not lock it; Settings says to use Microsoft's
+Autologon tool for automatic sign-in instead (the desktop is then open).
+Reaching a computer that sits at the login screen would need a system service
+(as TeamViewer has); see the roadmap.
+
+The computer must be on and online. A locked screen works on Linux/X11.
 
 ## Settings (`app/config.js`)
 
 `server, deviceId, token, name, salt, accessKey, embeddedServer, embeddedPort,
-startAtLogin, askBeforeConnect, allowControl, allowClipboard, allowFiles,
+startAtLogin, plainSecrets, askBeforeConnect, allowControl, allowClipboard, allowFiles,
 allowAudio, devices[]`. Secrets (permanent password key, remembered
 passwords) are sealed with the OS keychain (`safeStorage`); without one they
 are stored with a `raw:` prefix. The file is written atomically with mode 600.

@@ -237,6 +237,7 @@ function startServer(options = {}) {
   // IDs of browser tabs that share their screen. Never saved: closing the tab ends them.
   const shares = new Map(); // id -> { hash, ws, timer }
   const online = new Map(); // device id -> socket
+  const watchers = new Map(); // device id -> sockets that show whether it is online
   const sessions = new Map(); // sid -> { hostId, host, viewer, key, timer }
   // Viewer-to-viewer links: a viewer passes the picture on to another viewer of
   // the same screen, so a browser can share with many people. Only the host
@@ -246,6 +247,7 @@ function startServer(options = {}) {
   const registerLimit = new RateLimiter(60, 60_000);
   const newIdLimit = new RateLimiter(20, 3600_000);
   const shareLimit = new RateLimiter(60, 3600_000);
+  const watchLimit = new RateLimiter(30, 60_000);
 
   opts.feedbackLimit = new RateLimiter(5, 3600_000);
   const clientIp = (req) => {
@@ -277,6 +279,15 @@ function startServer(options = {}) {
     for (const sid of [l.p, l.c]) send(sessions.get(sid)?.viewer, { t: 'unlinked', lid });
   }
 
+  // Online and offline dots: everyone watching an ID hears when it comes or goes.
+  const tell = (id, on) => { for (const w of watchers.get(id) || []) send(w, { t: 'presence', states: { [id]: on } }); };
+  const goOnline = (id, ws) => { const was = online.has(id); online.set(id, ws); if (!was) tell(id, true); };
+  const goOffline = (id, ws) => { if (online.get(id) !== ws) return; online.delete(id); tell(id, false); };
+  const unwatch = (ws) => {
+    for (const id of ws.watching || []) { const set = watchers.get(id); set?.delete(ws); if (set && !set.size) watchers.delete(id); }
+    ws.watching = null;
+  };
+
   const newId = () => {
     for (;;) {
       const id = String(crypto.randomInt(100_000_000, 1_000_000_000));
@@ -300,7 +311,7 @@ function startServer(options = {}) {
       }
       const old = online.get(id);
       ws.deviceId = id;
-      online.set(id, ws);
+      goOnline(id, ws);
       if (old && old !== ws) { send(old, { t: 'replaced' }); old.close(); }
       for (const s of sessions.values()) if (s.hostId === id) { s.host = ws; scheduleExpiry(s); }
       send(ws, { t: 'registered', id });
@@ -323,10 +334,20 @@ function startServer(options = {}) {
       clearTimeout(shares.get(id)?.timer);
       shares.set(id, { hash, ws, timer: null });
       ws.deviceId = id; ws.shareId = id;
-      online.set(id, ws);
+      goOnline(id, ws);
       if (old && old !== ws) { send(old, { t: 'replaced' }); old.close(); }
       for (const s of sessions.values()) if (s.hostId === id) { s.host = ws; scheduleExpiry(s); }
       send(ws, { t: 'shared', id });
+    },
+    // A list of saved computers asks which of them are online, and keeps
+    // hearing about changes. Each call replaces the previous list.
+    watch(ws, m) {
+      if (!Array.isArray(m.ids) || m.ids.length > 100) return send(ws, { t: 'error', code: 'bad-request' });
+      if (!watchLimit.allow(ws.ip)) return send(ws, { t: 'error', code: 'rate-limited' });
+      unwatch(ws);
+      ws.watching = [...new Set(m.ids.map(String).filter((id) => /^\d{9}$/.test(id)))];
+      for (const id of ws.watching) { if (!watchers.has(id)) watchers.set(id, new Set()); watchers.get(id).add(ws); }
+      send(ws, { t: 'presence', states: Object.fromEntries(ws.watching.map((id) => [id, online.has(id)])) });
     },
     unshare(ws) {
       if (!ws.shareId) return;
@@ -397,7 +418,7 @@ function startServer(options = {}) {
     if (!sh) return;
     clearTimeout(sh.timer);
     shares.delete(id);
-    if (online.get(id) === sh.ws) online.delete(id);
+    goOffline(id, sh.ws);
     for (const s of [...sessions.values()]) if (s.hostId === id) endSession(s.sid, 'closed');
   }
 
@@ -423,7 +444,8 @@ function startServer(options = {}) {
       fn(ws, m);
     });
     ws.on('close', () => {
-      if (ws.deviceId && online.get(ws.deviceId) === ws) online.delete(ws.deviceId);
+      if (ws.deviceId) goOffline(ws.deviceId, ws);
+      unwatch(ws);
       const sh = ws.shareId && shares.get(ws.shareId);
       if (sh && sh.ws === ws) { sh.timer = setTimeout(() => releaseShare(ws.shareId), SHARE_GRACE_MS); sh.timer.unref(); }
       for (const s of sessions.values()) if (s.host === ws || s.viewer === ws) scheduleExpiry(s);
@@ -436,7 +458,7 @@ function startServer(options = {}) {
       ws.alive = false;
       ws.ping();
     }
-    for (const l of [connectLimit, registerLimit, newIdLimit, shareLimit, opts.feedbackLimit]) l.sweep();
+    for (const l of [connectLimit, registerLimit, newIdLimit, shareLimit, watchLimit, opts.feedbackLimit]) l.sweep();
   }, 15_000);
   beat.unref();
 

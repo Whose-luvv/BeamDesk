@@ -17,7 +17,8 @@ goal throughout the code.
 | --- | --- |
 | See and control a computer | Desktop app on the remote computer; viewer anywhere |
 | Several viewers at once | Up to 16 on the desktop app; screen encoded once for all |
-| Unattended access | Permanent password; app starts hidden at login, restarts after a crash |
+| Unattended access | Permanent password; app starts hidden at login and comes back by itself when closed, killed or crashed; on Ubuntu optionally signs in by itself after a restart and locks the screen |
+| Online status | Green or red dot in front of every saved computer (desktop app, browser viewer, website) |
 | One-time passwords | New after every session |
 | Viewer in any browser | `/viewer.html`, no install |
 | Share a screen from a browser | `/share`, watch only, up to 150 viewers, short-lived ID |
@@ -51,7 +52,7 @@ goal throughout the code.
 | Live website and server | https://beamdesk-7v2r.onrender.com (Render, free plan, Singapore) |
 | Source code | https://github.com/Whose-luvv/BeamDesk (private), branch `main` |
 | Installers | `downloads/` in the repo (Git LFS), served at `/downloads/...` |
-| Current version | 1.0.4 (`package.json`) |
+| Current version | 1.0.5 (`package.json`) |
 
 Render redeploys automatically on every push to `main`.
 

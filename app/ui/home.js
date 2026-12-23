@@ -1,6 +1,7 @@
 import { Host } from './host.js';
 import { Signaling, serverUrl } from './shared/signaling.js';
 import { deriveKey, toHex } from './shared/auth.js';
+import { Presence, dot } from './shared/presence.js';
 
 const native = window.native;
 const $ = (id) => document.getElementById(id);
@@ -14,7 +15,7 @@ function swap(node, text) {
 const groups = (id) => id.replace(/(\d{3})(?=\d)/g, '$1 ');
 
 let config = await native.getConfig();
-let signaling = null; let currentUrl = null; let online = false;
+let signaling = null; let currentUrl = null; let online = false; let presence = null;
 const host = new Host(() => config);
 
 // --- server connection ---
@@ -26,8 +27,8 @@ function connectServer() {
   $('setup').hidden = !!address;
   if (url === currentUrl) return;
   currentUrl = url; online = false;
-  signaling?.close(); signaling = null;
-  showId();
+  signaling?.close(); signaling = null; presence = null;
+  showId(); showDots();
   if (!url) { if (!address) status('', 'No server set'); return; }
   status('', 'Connecting to the server…');
   const s = signaling = new Signaling(url);
@@ -41,6 +42,10 @@ function connectServer() {
     .on('error', (m) => { if (m.code === 'rate-limited' && !online) status('down', 'The server refused: too many attempts'); })
     .on('replaced', () => { s.close(); status('down', 'This ID is in use by another copy of BeamDesk'); });
   host.attach(s);
+  // Green or red in front of each saved computer.
+  presence = new Presence(s);
+  presence.addEventListener('change', () => { if (presence?.signaling === signaling) showDots(); });
+  presence.watch(config.devices.map((d) => d.id));
 }
 native.onWake(() => signaling?.kick());
 const showId = () => { swap($('my-id'), online && config.deviceId ? groups(config.deviceId) : '—'); $('copy-id').disabled = !online; };
@@ -61,8 +66,11 @@ $('connect').onsubmit = (e) => {
   $('connect-error').textContent = err;
   if (!err) native.openViewer({ id });
 };
+// Only the dots change, so a rename in progress is not lost.
+function showDots() { for (const li of $('devices').children) li.firstChild.replaceWith(dot(presence?.state(li.dataset.id))); }
 function showDevices() {
   $('recent').hidden = !config.devices.length;
+  presence?.watch(config.devices.map((d) => d.id));
   $('devices').replaceChildren(...config.devices.map((d) => {
     const name = el('span', { className: 'grow ellipsis', textContent: d.label, title: d.label });
     const rename = el('button', { className: 'quiet', textContent: 'Rename' });
@@ -75,10 +83,12 @@ function showDevices() {
       input.onblur = () => finish(true);
       name.replaceChildren(input); input.select();
     };
-    return el('li', {}, name, el('span', { className: 'num soft', textContent: groups(d.id) }),
+    const li = el('li', {}, dot(presence?.state(d.id)), name, el('span', { className: 'num soft', textContent: groups(d.id) }),
       el('span', { className: 'small soft', textContent: d.hasPassword ? 'password saved' : '' }), rename,
       el('button', { className: 'quiet', textContent: 'Forget', onclick: () => native.forgetDevice(d.id) }),
       el('button', { textContent: 'Connect', onclick: () => native.openViewer({ id: d.id }) }));
+    li.dataset.id = d.id;
+    return li;
   }));
 }
 
@@ -137,6 +147,7 @@ function render() {
   $('embedded-info').className = config.embeddedError ? 'bad' : '';
   $('s-password-info').textContent = config.accessKey ? 'A permanent password is set.' : 'Not set. Only the one-time password works.';
   $('s-password-clear').hidden = !config.accessKey;
+  renderRestart();
 }
 for (const t of TOGGLES) $(`s-${t}`).onchange = async (e) => { await set({ [t]: e.target.checked }); host.each((s) => s.permissionsChanged()); };
 $('s-server').onchange = (e) => set({ server: e.target.value.trim() });
@@ -149,6 +160,29 @@ $('s-password-save').onclick = async () => {
   $('s-password').value = '';
 };
 $('s-password-clear').onclick = () => set({ accessKey: null });
+// After a restart: sign in by itself and lock the screen (Linux with GDM).
+const AUTO_INFO = 'After a restart this computer signs in by itself and BeamDesk locks the screen at once: you can connect, but anyone at the computer still needs the password. Asks for the administrator password once.';
+let autoError = '';
+$('s-autoSignIn').onchange = async (e) => {
+  e.target.disabled = true; autoError = '';
+  $('autosignin-info').textContent = 'Waiting for the administrator password on this computer…';
+  autoError = (await native.setAutoSignIn(e.target.checked)) || '';
+  e.target.disabled = false;
+  config = await native.getConfig(); render();
+};
+function renderRestart() {
+  const can = config.autoSignIn !== null && config.autoSignIn !== undefined;
+  $('autosignin-row').hidden = !can || !config.startAtLogin;
+  if (can && !$('s-autoSignIn').disabled) {
+    $('s-autoSignIn').checked = config.autoSignIn;
+    $('autosignin-info').textContent = autoError || AUTO_INFO;
+    $('autosignin-info').className = autoError ? 'bad' : '';
+  }
+  $('restart-hint').hidden = can || !config.startAtLogin;
+  $('restart-hint').textContent = config.platform === 'win32'
+    ? 'After a restart Windows waits at its sign-in screen, where no app can run yet, so BeamDesk starts once someone signs in. To reach it straight after a restart, turn on automatic sign-in (Microsoft\'s Autologon tool); the desktop is then open to anyone at the computer.'
+    : 'After a restart BeamDesk starts once someone signs in on this computer.';
+}
 $('settings').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } });
 $('open-settings').onclick = () => $('settings').showModal();
 $('setup-enter').onclick = () => { $('settings').showModal(); $('s-server').focus(); };

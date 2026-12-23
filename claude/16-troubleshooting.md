@@ -20,7 +20,9 @@
 | Control does not work on Linux | Wayland session: log in with "Ubuntu on Xorg" (X11) |
 | Control does not work on macOS | Allow Screen Recording and Accessibility for BeamDesk |
 | Cannot click admin windows on Windows | Windows forbids it for normal programs |
-| Not reachable after reboot | The user must be logged in; enable automatic login if needed; check `systemctl --user status beamdesk` |
+| Not reachable after reboot | The computer waits at the login screen | Ubuntu: Settings → "Reachable after a restart too" (signs in by itself and locks). Windows: automatic sign-in with Autologon. Check `systemctl --user status beamdesk` |
+| Red dot although the computer is on | BeamDesk turned off ("Always reachable" off), not signed in, no network, or a different server | Open BeamDesk there; compare the server address in Settings |
+| Grey dot | No connection to the server yet | Wait a moment; check the server address |
 | App does not start, settings lost | A damaged settings file is renamed `beamdesk.json.broken` in the user data folder |
 | No sound | Linux needs `pulseaudio-utils` (pactl); macOS sound is not supported |
 | Wrong server | Start once with `--server=ADDRESS`, or change it in Settings |

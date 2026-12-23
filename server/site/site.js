@@ -1,4 +1,5 @@
 import { mountAd, AD_SLOTS } from '/shared/ads.js';
+import { Presence, dot, recent } from '/shared/presence.js';
 
 const $ = (id) => document.getElementById(id);
 const groups = (d) => d.replace(/(\d{3})(?=\d)/g, '$1 ');
@@ -7,6 +8,29 @@ mountAd($('ad-box'), AD_SLOTS.home);
 
 $('rid').oninput = (e) => { e.target.value = groups(e.target.value.replace(/\D/g, '').slice(0, 9)); $('err').textContent = ''; };
 $('go').onsubmit = (e) => { e.preventDefault(); const id = $('rid').value.replace(/\D/g, ''); if (id.length === 9) location.href = `/viewer.html#${id}`; else $('err').textContent = 'An ID has 9 digits.'; };
+
+// --- computers this browser connected to, green when online ---
+let watcher = null;
+function showSaved() {
+  const list = recent.list();
+  $('saved-box').hidden = !list.length;
+  if (!list.length) { watcher?.close(); watcher = null; return; }
+  if (!watcher) { watcher = new Presence(location.origin.replace(/^http/, 'ws') + '/ws'); watcher.addEventListener('change', showDots); }
+  watcher.watch(list.map((d) => d.id));
+  $('saved').replaceChildren(...list.map((d) => {
+    const pick = Object.assign(document.createElement('a'), { className: 'pick', href: `/viewer.html#${d.id}`, title: `Connect to ${d.label}` });
+    pick.append(dot(watcher.state(d.id)), Object.assign(document.createElement('span'), { className: 'name', textContent: d.label }), Object.assign(document.createElement('span'), { className: 'num', textContent: groups(d.id) }));
+    const forget = Object.assign(document.createElement('button'), { type: 'button', className: 'forget', textContent: 'Forget', title: `Remove ${d.label} from this list` });
+    forget.onclick = () => { recent.forget(d.id); showSaved(); };
+    const li = document.createElement('li');
+    li.append(pick, forget); li.dataset.id = d.id;
+    return li;
+  }));
+}
+function showDots() { for (const li of $('saved').children) li.querySelector('.dot').replaceWith(dot(watcher?.state(li.dataset.id))); }
+showSaved();
+// Back from the viewer, the list may have changed.
+addEventListener('pageshow', (e) => { if (e.persisted) showSaved(); });
 
 // --- tabs ---
 const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -28,7 +52,7 @@ for (const a of document.querySelectorAll('.get')) {
   const size = document.createElement('small'); size.textContent = `${Math.max(0.1, f.size / 1e6).toFixed(f.size < 1e7 ? 1 : 0)} MB`; a.append(size);
 }
 const server = location.port || location.protocol === 'http:' ? location.origin : location.host;
-const deb = files.ubuntu?.name || 'beamdesk_1.0.4_amd64.deb';
+const deb = files.ubuntu?.name || 'beamdesk_1.0.5_amd64.deb';
 const get = `wget -O /tmp/${deb} ${location.origin}/downloads/${deb}`;
 const install = `sudo apt install -y /tmp/${deb}`;
 const start = `(setsid beamdesk --server=${server} >/dev/null 2>&1 &)`;

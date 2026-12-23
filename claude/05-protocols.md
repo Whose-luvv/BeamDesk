@@ -25,6 +25,7 @@ Client code: `app/ui/shared/signaling.js` (reconnects with growing delays up to
 | `unlink` | `child` | `/share` host | Removes the link that feeds `child` |
 | `lsignal` | `lid`, `data` | viewers | Relayed between the two viewers of a link |
 | `ping` | — | anyone | Keeps the socket alive; no answer |
+| `watch` | `ids` (up to 100 IDs) | saved-computer lists | Follow which of these IDs are online (the dots); each call replaces the last list. 30 calls a minute per address |
 
 ### Server → client
 
@@ -41,6 +42,7 @@ Client code: `app/ui/shared/signaling.js` (reconnects with growing delays up to
 | `link` | `lid`, `give`, `ice` | (to viewers) `give:true`: pass your picture on; `give:false`: receive it on this link |
 | `lsignal` | `lid`, `data` | From the other viewer of the link |
 | `unlinked` | `lid` | The link is gone |
+| `presence` | `states` (`{ id: true/false }`) | Answer to `watch` with every listed ID, then one message per change: true when an ID registers or shares, false when its socket goes. A second copy taking over an ID is no change |
 | `error` | `code` | `bad-request`, `rate-limited`, `offline`, `no-session` |
 
 Sessions survive a dropped socket for 60 s (`SESSION_GRACE_MS`); a share ID

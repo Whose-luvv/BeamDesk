@@ -7,7 +7,7 @@ where the weight is.
 
 | File | Purpose |
 | --- | --- |
-| `package.json` | Version (1.0.4), scripts, dependencies, electron-builder config (`build`) |
+| `package.json` | Version (1.0.5), scripts, dependencies, electron-builder config (`build`) |
 | `package-lock.json` | Locked dependency versions |
 | `README.md` | Short user-facing guide |
 | `render.yaml` | Render blueprint: service, region, env vars |
@@ -34,9 +34,10 @@ where the weight is.
 | File | Purpose |
 | --- | --- |
 | `main.js` | Starts the app: settings, server address, single instance, `app://beamdesk` protocol for the UI, permissions, screen picker, tray, IPC handlers, embedded server, Chromium switches for low delay |
-| `config.js` | Settings file `beamdesk.json` in the user data folder; `seal`/`unseal` secrets with the OS keychain (`safeStorage`) |
+| `config.js` | Settings file `beamdesk.json` in the user data folder; `seal`/`unseal` secrets with the OS keychain (`safeStorage`), or without it (`plainSecrets`, `reseal()`) |
+| `autologin.js` | "Reachable after a restart": GDM automatic login through `pkexec` (`withAutoLogin()` edits `custom.conf`), lock the screen after such a start |
 | `defaults.json` | Default server address baked into builds |
-| `service.js` | Start at login: systemd user unit on Linux (restarts on crash), autostart `.desktop` without systemd, login item on Windows/macOS |
+| `service.js` | Always reachable: systemd user unit on Linux (`Restart=always`), autostart `.desktop` without systemd, login item on Windows/macOS, Task Scheduler keep-alive task on Windows; `stopService()` |
 | `files.js` | File access for transfers: listing, `.part` files, never overwrite, safe names |
 | `audio-linux.js` | Makes the PulseAudio/PipeWire speaker monitor visible to Chromium during a session |
 | `preload-main.js` | `window.native` API for the main (host) window |
@@ -72,6 +73,7 @@ where the weight is.
 | File | Purpose |
 | --- | --- |
 | `signaling.js` | WebSocket to the server with automatic reconnect; `serverUrl()` turns any address into a `ws(s)://…/ws` URL |
+| `presence.js` | Online/offline dots (`Presence` over a `watch` subscription, `dot()`), and `recent`: computers a browser connected to |
 | `auth.js` | scrypt key, HMAC proofs bound to DTLS fingerprints, random passwords, `Lockout` |
 | `rtc.js` | `tuneOffer` (start bitrate, stereo), `Serial` (one task at a time), clipboard in parts, connection path (direct/relay) |
 | `transfer.js` | File transfer protocol over a data channel, `Pacer` that slows down when the round trip grows |
@@ -92,8 +94,9 @@ where the weight is.
 
 | Path | Purpose |
 | --- | --- |
-| `build/after-install.sh` | `.deb` post-install: `/usr/bin/beamdesk` link, setuid Chromium sandbox helper |
+| `build/after-install.sh` | `.deb` post-install: `/usr/bin/beamdesk` link, setuid Chromium sandbox helper, restart the running service of signed-in users |
+| `build/installer.nsh` | Windows uninstaller: removes the keep-alive task |
 | `deploy/` | Self-hosting with Docker: `Dockerfile`, `docker-compose.yml` (server + Caddy HTTPS + coturn TURN), `turnserver.conf`, `.env.example` |
 | `scripts/start.js` | `npm start` launcher (see [03-setup-and-run.md](03-setup-and-run.md)) |
-| `downloads/` | Installers served by the website (Git LFS): `.deb`, `.exe`, `.apk` for 1.0.4 |
+| `downloads/` | Installers served by the website (Git LFS): `.deb`, `.exe`, `.apk` for 1.0.5 |
 | `test/` | Unit tests (see [12-testing.md](12-testing.md)) |

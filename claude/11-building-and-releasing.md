@@ -66,4 +66,5 @@ version (the `.deb` and `.exe` install over the old one, settings are kept).
 | 1.0.1 | Apps connect to the live server by default (`app/defaults.json`) |
 | 1.0.2 | Black and white theme, new logo, font and animations |
 | 1.0.3 | Sharp picture while the screen moves (bitrate follows the connection, no "content needs" ceiling); 16 viewers on the desktop host, "computer is full" message, relay support and keyboard arrow in the bundled viewer |
-| 1.0.4 | The bitrate rises when the encoder is starved during heavy screen changes, instead of staying stuck low (blur, skipped frames, delay); stays below the rate that last overfilled the line (current installers) |
+| 1.0.4 | The bitrate rises when the encoder is starved during heavy screen changes, instead of staying stuck low (blur, skipped frames, delay); stays below the rate that last overfilled the line |
+| 1.0.5 | Always reachable: back by itself after quit, kill or crash (systemd `Restart=always`, relaunch, Windows keep-alive task); `.deb` upgrade restarts it; "Reachable after a restart too" on Ubuntu (automatic login + lock); green/red online dots for saved computers (current installers) |

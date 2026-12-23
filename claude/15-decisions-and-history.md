@@ -56,9 +56,20 @@
 | 2026-12-19 | (this commit) | `claude/` handbook and `CLAUDE.md` |
 | 2026-12-19 | (this commit) | Google AdSense on the website and the browser-viewer toolbar, kept out of every installed app (`app/ui/shared/ads.js`); `/privacy` page; CSP exception for Google's ad domains |
 | 2026-12-21 | `71d7e46` | 1.0.3: desktop picture stays sharp while the screen moves; installers rebuilt |
-| 2026-12-22 | (this commit) | 1.0.4: bitrate no longer stuck low when heavy screen changes starve the encoder; installers rebuilt |
+| 2026-12-22 | `94262af` | 1.0.4: bitrate no longer stuck low when heavy screen changes starve the encoder; installers rebuilt |
+| 2026-12-23 | (this commit) | 1.0.5: always reachable (comes back after quit, kill, crash, upgrade), reachable after a restart on Ubuntu (automatic login + lock), online/offline dots; installers rebuilt |
 
 ## Problems found during development (and fixed)
+
+- Not reachable after closing BeamDesk: the tray's "Stop" and any deliberate
+  quit ended it until the next login (systemd `Restart=on-failure`); a `.deb`
+  upgrade stopped it for 75 minutes on a test machine → `Restart=always`,
+  relaunch on quit, Windows keep-alive task, restart after upgrade; only
+  turning "Always reachable" off stops it.
+- Not reachable after a restart: the login screen runs no user programs →
+  optional automatic login that locks the screen at once (Ubuntu). The
+  keychain is locked after an automatic login and would freeze the app →
+  secrets kept out of it in that mode.
 
 - `/share` text squeezed to the left on wide screens → centred layout.
 - Relay tree: a link order could arrive before the viewer's welcome and be

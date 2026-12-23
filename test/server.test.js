@@ -109,3 +109,24 @@ test('the share page is served', async (t) => {
   const s = await setup(t); const get = (p) => fetch(`http://127.0.0.1:${s.port}${p}`);
   for (const p of ['/share', '/site/share.js', '/shared/transfer.js']) assert.equal((await get(p)).status, 200, p);
 });
+test('saved computers show online or offline, and change as hosts come and go', async (t) => {
+  const s = await setup(t); const h = await client(s.port); h.send({ t: 'register', token: token('a') }); const { id } = await h.next('registered');
+  const w = await client(s.port);
+  w.send({ t: 'watch', ids: [id, '123456789', 'junk', id] });
+  assert.deepEqual((await w.next('presence')).states, { [id]: true, 123456789: false });
+  // The host goes away (closed, restarted, network gone) and comes back.
+  h.ws.terminate(); assert.deepEqual((await w.next('presence')).states, { [id]: false });
+  const back = await client(s.port); back.send({ t: 'register', id, token: token('a') }); await back.next('registered');
+  assert.deepEqual((await w.next('presence')).states, { [id]: true });
+  // A second copy taking over the same ID is not "offline" in between.
+  const copy = await client(s.port); copy.send({ t: 'register', id, token: token('a') }); await copy.next('registered'); await back.next('replaced');
+  // A new list replaces the old one: no more news about this ID.
+  w.send({ t: 'watch', ids: ['123456789'] }); assert.deepEqual((await w.next('presence')).states, { 123456789: false });
+  copy.ws.terminate(); await new Promise((r) => setTimeout(r, 200));
+  // Shares count too (and the first news is about the share, not the old ID); bad lists and floods are refused.
+  const tab = await client(s.port); tab.send({ t: 'share', token: token('t') }); const share = (await tab.next('shared')).id;
+  w.send({ t: 'watch', ids: [share] }); assert.deepEqual((await w.next('presence')).states, { [share]: true });
+  tab.send({ t: 'unshare' }); assert.deepEqual((await w.next('presence')).states, { [share]: false });
+  for (const ids of [null, 'x', Array(101).fill('123456789')]) { w.send({ t: 'watch', ids }); assert.equal((await w.next('error')).code, 'bad-request'); }
+  for (let i = 0; i < 40; i++) w.send({ t: 'watch', ids: [] }); let code; do code = (await w.next('error').catch(() => ({}))).code; while (code && code !== 'rate-limited'); assert.equal(code, 'rate-limited');
+});

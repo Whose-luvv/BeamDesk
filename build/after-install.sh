@@ -50,3 +50,15 @@ if apparmor_status --enabled > /dev/null 2>&1; then
     echo "Skipping the installation of the AppArmor profile as this version of AppArmor does not seem to support the bundled profile"
   fi
 fi
+
+# BeamDesk (not electron-builder): an upgrade replaced the files under a
+# running copy. Restart it for every signed-in user who keeps it reachable,
+# so it runs the new version at once instead of waiting for the next login.
+if hash systemctl 2>/dev/null && hash loginctl 2>/dev/null; then
+  for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
+    if systemctl --user -M "$u@" is-enabled --quiet beamdesk.service 2>/dev/null; then
+      systemctl --user -M "$u@" --no-block restart beamdesk.service 2>/dev/null || true
+    fi
+  done
+fi
+exit 0

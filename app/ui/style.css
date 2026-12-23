@@ -60,6 +60,20 @@ dialog::backdrop { background: rgb(0 0 0 / .6); animation: fade .2s; }
 @keyframes nod { 30% { transform: rotate(-9deg); } 70% { transform: rotate(7deg); } }
 
 @keyframes fade { from { opacity: 0; } }
+/* Online (green) or offline (red) in front of a saved computer's name; grey while unknown. */
+.dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #9a9a9a; box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 8%, transparent); }
+.dot.on { background: #1f9d55; box-shadow: 0 0 0 3px rgb(31 157 85 / .18); }
+.dot.off { background: #e0352b; box-shadow: 0 0 0 3px rgb(224 53 43 / .16); }
+/* A list of saved computers to pick from (viewer and website). */
+.saved { list-style: none; margin: 14px 0 0; padding: 0; text-align: left; }
+.saved li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
+.saved li:first-child { border-top: 0; }
+.saved .pick { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 4px; cursor: pointer; border-radius: 6px; }
+.saved .pick:hover { background: var(--fill); } .saved .pick:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.saved .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.saved .num { color: var(--soft); font-variant-numeric: tabular-nums; font-size: 13px; }
+.saved .forget { all: unset; cursor: pointer; color: var(--soft); padding: 4px 8px; border-radius: 6px; font-size: 13px; } .saved .forget:hover { color: var(--ink); background: var(--fill); }
+.saved-title { margin: 18px 0 0; font-size: 13px; color: var(--soft); text-align: left; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) {

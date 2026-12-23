@@ -26,7 +26,8 @@
 
 | Item | Notes |
 | --- | --- |
-| Release 1.0.3 desktop installers | So desktop users get 16 viewers, the "full" message, relay support and the keyboard arrows in the bundled viewer ([11](11-building-and-releasing.md)) |
+| Login-screen access (system service) | Reach a computer that sits at the login screen without automatic login, as TeamViewer does: a root/SYSTEM service that captures the login screen (GDM on X11; Winlogon desktop on Windows). Large: separate privileged host process. Until then: "Reachable after a restart too" on Ubuntu, Autologon on Windows ([06](06-desktop-app.md)) |
+| Windows keep-alive task and relaunch | Built from Linux; not yet run on a real Windows PC. Check: End task → back within a minute; `schtasks /Query /TN "BeamDesk keep reachable"` |
 | TURN relay | Needed for the 10–20 % of networks without a direct path. Free option: coturn on a free-tier VM; paid: hosted TURN |
 | Render Starter plan | More CPU, no sleep, persistent disk; recommended before many users |
 | macOS build | Needs a Mac; never built or tested |

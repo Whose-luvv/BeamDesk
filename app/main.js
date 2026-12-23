@@ -4,7 +4,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const {
-  app, BrowserWindow, Menu, Notification, Tray, clipboard, desktopCapturer, ipcMain, nativeImage, net,
+  app, BrowserWindow, Menu, Notification, Tray, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, net,
   nativeTheme, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell,
 } = require('electron');
 const { Config } = require('./config');
@@ -12,6 +12,7 @@ const { files } = require('./files');
 const { InputController } = require('./input');
 const audioLoopback = require('./audio-linux');
 const service = require('./service');
+const autologin = require('./autologin');
 const defaults = require('./defaults.json');
 
 if (process.env.BEAMDESK_PROFILE) app.setPath('userData', path.resolve(process.env.BEAMDESK_PROFILE));
@@ -38,7 +39,7 @@ const NOBLE = path.dirname(require.resolve('@noble/hashes/utils.js'));
 const ICON = path.join(__dirname, 'icon.png');
 
 let config; let mainWindow; let tray; let embedded = null; let embeddedError = null;
-let quitting = false; let captureDisplayId = null; let cursorTimer = null; let blocker = null;
+let quitting = false; let turningOff = false; let sessionEnding = false; let captureDisplayId = null; let cursorTimer = null; let blocker = null;
 let input = { controller: null, error: null };
 const viewers = new Map(); // webContents id -> connection parameters
 
@@ -87,6 +88,7 @@ function publicConfig() {
     embeddedRunning: !!embedded, embeddedError,
     addresses: localAddresses(),
     platform: process.platform, version: app.getVersion(),
+    autoSignIn: autologin.state(),
   };
 }
 const pushConfig = () => mainWindow?.webContents.send('config', publicConfig());
@@ -155,15 +157,34 @@ function createTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 22, height: 22 }));
     tray.setToolTip('BeamDesk');
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Open BeamDesk', click: showMain },
-      { label: 'End all sessions', click: () => mainWindow.webContents.send('end-all') },
-      { type: 'separator' },
-      { label: 'Stop BeamDesk (nobody can connect)', click: () => { quitting = true; app.quit(); } },
-    ]));
+    updateTray();
     tray.on('click', showMain);
   } catch (e) { console.error('No tray icon:', e.message); }
 }
+// While "Always reachable" is on, quitting only closes it until it starts
+// again by itself; turning that off is the one way to stop it for good.
+function updateTray() {
+  tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open BeamDesk', click: showMain },
+    { label: 'End all sessions', click: () => mainWindow.webContents.send('end-all') },
+    { type: 'separator' },
+    config.data.startAtLogin
+      ? { label: 'Turn off remote access…', click: turnOff }
+      : { label: 'Quit BeamDesk', click: quitForGood },
+  ]));
+}
+async function turnOff() {
+  const { response } = await dialog.showMessageBox({
+    type: 'warning', buttons: ['Turn off', 'Cancel'], defaultId: 1, cancelId: 1, title: 'BeamDesk',
+    message: 'Turn off remote access?',
+    detail: 'Nobody will be able to connect to this computer until BeamDesk is opened here again. To only hide this window, close it instead.',
+  });
+  if (response !== 0) return;
+  config.set({ startAtLogin: false });
+  try { service.setAutostart(false); } catch (e) { console.error('Autostart:', e.message); }
+  quitForGood();
+}
+function quitForGood() { turningOff = true; quitting = true; service.stopService(); app.quit(); }
 
 // --- While somebody is connected -------------------------------------------
 function hostActive(on) {
@@ -202,10 +223,18 @@ function setupIpc() {
     delete p.devices;
     if ('accessKey' in p) p.accessKey = config.seal(p.accessKey);
     config.set(p);
-    if ('startAtLogin' in p) service.setAutostart(config.data.startAtLogin);
+    if ('startAtLogin' in p) { service.setAutostart(config.data.startAtLogin); updateTray(); }
     if ('embeddedServer' in p || 'embeddedPort' in p) await applyEmbeddedServer();
     pushConfig();
     return publicConfig();
+  });
+  handleMain('autologin:set', async (on) => {
+    // The keychain is open now; after an automatic sign-in it will not be.
+    if (on) config.reseal(true);
+    const error = await autologin.set(!!on, app.getPath('userData'));
+    if (error ? on : !on) config.reseal(false);
+    pushConfig();
+    return error;
   });
   handleMain('device:forget', (id) => { config.set({ devices: config.data.devices.filter((d) => d.id !== id) }); pushConfig(); });
   handleMain('device:rename', (id, label) => { config.set({ devices: config.data.devices.map((d) => (d.id === id ? { ...d, label: String(label).slice(0, 60) } : d)) }); pushConfig(); });
@@ -300,9 +329,20 @@ async function start() {
     screen.on(ev, () => mainWindow.webContents.send('displays', refreshDisplays()));
   }
   powerMonitor.on('resume', () => mainWindow.webContents.send('wake'));
+  powerMonitor.on('shutdown', () => { sessionEnding = true; });
+  mainWindow.on('session-end', () => { sessionEnding = true; }); // Windows: signing out or shutting down
+  if (process.platform === 'linux' && autologin.lockAfterBoot()) console.log('Signed in by itself after a restart: screen locked.');
 }
 
 app.on('before-quit', () => { quitting = true; });
-app.on('will-quit', () => { input.controller?.releaseAll(); audioLoopback.stop(); });
+app.on('will-quit', () => {
+  input.controller?.releaseAll(); audioLoopback.stop();
+  // Closed, but meant to stay reachable: come back. Under systemd,
+  // Restart=always does that; elsewhere start a new copy, hidden.
+  if (!config || !app.isPackaged || turningOff || sessionEnding) return;
+  if (!config.data.startAtLogin) { service.stopService(); return; }
+  if (service.underService()) return;
+  app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--hidden'), '--hidden'] });
+});
 app.on('window-all-closed', () => {});
 app.on('activate', showMain);

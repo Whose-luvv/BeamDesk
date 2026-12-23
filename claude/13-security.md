@@ -60,6 +60,13 @@ meta tag and header technically permit it there too.
   connect.
 - **Windows:** cannot control administrator windows or the secure desktop
   (Ctrl+Alt+Del, UAC prompts); Windows forbids it for normal programs.
+- **Online dots:** anyone who knows an ID can see whether it is online
+  (`watch`), just as `connect` already answered `offline`. Limited to 100 IDs a
+  call and 30 calls a minute per address; IDs are random among 900 million.
+- **"Reachable after a restart too"** signs the user in at start-up; BeamDesk
+  locks the screen at once, but for those seconds the desktop is open, and the
+  remote-access secrets are kept in the settings file (mode 600) instead of the
+  keychain. Off by default; explained in Settings.
 - **Feedback e-mails and names** end up in the server log until SMTP is set up;
   treat Render logs as personal data.
 

@@ -11,6 +11,11 @@ const DEFAULTS = {
   startAtLogin: true, askBeforeConnect: false,
   allowControl: true, allowClipboard: true, allowFiles: true, allowAudio: true,
   devices: [], // recent: { id, label, password (sealed)?, lastUsed }
+  // Secrets stay out of the OS keychain: after an automatic sign-in the
+  // keychain is locked, and asking it would freeze BeamDesk until somebody
+  // typed the password at the computer. The file itself is readable only by
+  // this user.
+  plainSecrets: false,
 };
 
 class Config {
@@ -35,7 +40,15 @@ class Config {
   }
   seal(text) {
     if (!text) return null;
-    return this.safe.isEncryptionAvailable() ? `enc:${this.safe.encryptString(text).toString('base64')}` : `raw:${text}`;
+    return !this.data.plainSecrets && this.safe.isEncryptionAvailable() ? `enc:${this.safe.encryptString(text).toString('base64')}` : `raw:${text}`;
+  }
+  /** Switches plainSecrets and stores every secret again that way. */
+  reseal(plain) {
+    const open = { accessKey: this.unseal(this.data.accessKey), passwords: this.data.devices.map((d) => this.unseal(d.password)) };
+    this.data.plainSecrets = plain;
+    this.data.accessKey = this.seal(open.accessKey);
+    this.data.devices = this.data.devices.map((d, i) => ({ ...d, password: this.seal(open.passwords[i]) }));
+    this.save();
   }
   unseal(value) {
     if (!value) return null;

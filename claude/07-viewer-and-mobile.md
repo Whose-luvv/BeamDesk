@@ -11,7 +11,16 @@ home-screen app. Connection logic without UI lives in
   the website's "Connect" box and the share page's "Copy link").
 - Desktop app: the home window opens a viewer window with the ID, a label and
   possibly a remembered password (`window.native.params()`).
-- Without an ID it asks for one.
+- Without an ID it asks for one, and lists **"Your computers"**: every
+  computer this browser connected to (`localStorage` `beamdesk-recent`, ID and
+  name only, never a password, at most 20), each with a green (online) or red
+  (offline) dot that follows the server live (`watch`, `app/ui/shared/presence.js`).
+  The website's home page shows the same list under its Connect box. "Forget"
+  removes one.
+
+The desktop app's "Recent computers" list has the same dots, over the app's
+own server connection; a change only swaps the dots, so a rename in progress
+is kept. Grey means not known yet (no server connection).
 
 ## Toolbar
 

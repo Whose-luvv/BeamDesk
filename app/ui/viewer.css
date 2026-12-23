@@ -35,6 +35,8 @@ aside > * { animation: from-right .3s var(--ease); }
 #cover-card button#cover-close { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--fill); color: var(--ink); z-index: 1; }
 #cover-title { font-size: 26px; letter-spacing: -.035em; line-height: 1.15; }
 #cover-card button { padding: 12px 20px; }
+#cover-card .saved button.pick { padding: 9px 4px; } #cover-card .saved button.forget { padding: 4px 8px; }
+#saved-box { max-height: 38vh; overflow: auto; margin-top: -6px; } #saved-box .saved-title { margin-top: 0; }
 #id-input { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #cover-card.busy::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, transparent, var(--ink), transparent); animation: beam 1.3s ease-in-out infinite; }
 #remember-row { margin-top: 12px; }
