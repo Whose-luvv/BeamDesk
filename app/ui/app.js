@@ -102,6 +102,53 @@ $('s-server-change').onclick = () => android.changeServer();
 $('s-clear').onclick = () => { for (const d of recent.list()) { recent.forget(d.id); if (has('forgetPassword')) android.forgetPassword(d.id); } showComputers(); };
 $('s-about').textContent = `BeamDesk${has('version') ? ` ${android.version()}` : ''} for ${android ? 'Android' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone and iPad' : 'phones and tablets'}. Free, no account.`;
 
+// --- updates (Android): a newer app on the server must be installed to go on ---
+const versionOf = (name) => (/^beamdesk_(\d+)\.(\d+)\.(\d+)\.apk$/.exec(String(name || '')) || []).slice(1).map(Number);
+const newer = (a, b) => { for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; };
+async function checkUpdate() {
+  if (!android) return;
+  const file = await fetch('/downloads.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => d.android).catch(() => null);
+  const latest = versionOf(file?.name);
+  // Apps before 1.1.0 cannot say their version: they are older than any offered.
+  const mine = has('version') ? android.version().split('.').map(Number) : [0, 0, 0];
+  if (latest.length !== 3 || !newer(latest, mine)) return;
+  $('update-text').textContent = `Version ${latest.join('.')} is ready. Update to keep using BeamDesk.${has('version') ? ` You have version ${android.version()}.` : ''}`;
+  $('update').addEventListener('cancel', (e) => e.preventDefault()); // Back does not skip it
+  $('update-go').onclick = () => startUpdate(file);
+  if (!$('update').open) $('update').showModal();
+}
+function updateFailed(error) {
+  $('update-error').textContent = error; $('update-error').hidden = false;
+  $('update-go').disabled = false; $('update-go').textContent = 'Try again';
+}
+window.beamdeskUpdateDone = (error) => {
+  if (error) { updateFailed(error); return; }
+  $('update-go').disabled = false; $('update-go').textContent = 'Install';
+  $('update-note').textContent = 'Tap Install when Android asks. The first time, Android may ask you to allow BeamDesk to install apps: allow it, then come back and tap Install.';
+};
+async function startUpdate(file) {
+  $('update-error').hidden = true; $('update-go').disabled = true; $('update-go').textContent = 'Downloading…';
+  if (has('installUpdate')) { android.installUpdate(file.name, file.sha256); return; }
+  // Apps before this one: save the new app to Downloads, to open from there.
+  try {
+    if (!has('open')) throw new Error('no save');
+    const bytes = new Uint8Array(await (await fetch(`/downloads/${encodeURIComponent(file.name)}`, { cache: 'no-store' })).arrayBuffer());
+    const h = android.open(file.name);
+    if (!h) throw new Error('no save');
+    for (let i = 0; i < bytes.length; i += 48 * 1024) {
+      let bin = ''; for (const b of bytes.subarray(i, i + 48 * 1024)) bin += String.fromCharCode(b);
+      if (!android.write(h, btoa(bin))) { android.close(h, false); throw new Error('no save'); }
+    }
+    android.close(h, true);
+    $('update-go').disabled = false; $('update-go').textContent = 'Saved to Downloads';
+    $('update-note').textContent = `Open ${file.name} from your Downloads (or the Files app) and tap Install. Your computers and passwords stay.`;
+  } catch {
+    $('update-go').disabled = false; $('update-go').textContent = 'Try again';
+    $('update-note').textContent = `Download ${location.origin}/downloads/${file.name} in your browser and open it to install.`;
+  }
+}
+checkUpdate();
+
 showComputers();
 tab(location.hash === '#settings' ? 'settings' : 'home');
 setInterval(showComputers, 60_000); // "5 min ago" stays right

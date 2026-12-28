@@ -16,6 +16,7 @@ const autologin = require('./autologin');
 const defaults = require('./defaults.json');
 const link = require('./link');
 const syshost = require('./syshost');
+const updater = require('./updater');
 
 if (process.env.BEAMDESK_PROFILE) app.setPath('userData', path.resolve(process.env.BEAMDESK_PROFILE));
 
@@ -26,7 +27,13 @@ if (process.env.BEAMDESK_PROFILE) app.setPath('userData', path.resolve(process.e
 // face (FRONTEND). Without the service: as before.
 const SYSTEM_HOST = !!syshost && process.argv.includes('--system-host');
 const serviceNow = syshost && !SYSTEM_HOST ? syshost.serviceState() : null;
-const FRONTEND = serviceNow === 'running' || serviceNow === 'stopped';
+// The service is on for this computer: this window is normally its face.
+const SERVICE_ON = serviceNow === 'running' || serviceNow === 'stopped';
+// If the service's host does not answer, this window does not leave the
+// computer unreachable: after FALLBACK_MS it serves viewers itself, as before
+// the service existed, and hands back once the host answers again.
+let FRONTEND = SERVICE_ON;
+const FALLBACK_MS = 25_000;
 if (SYSTEM_HOST) app.setPath('userData', path.join(syshost.DATA, 'host'));
 
 // --- Chromium tuning -------------------------------------------------------
@@ -108,13 +115,17 @@ function publicConfig() {
     platform: process.platform, version: app.getVersion(),
     autoSignIn: SYSTEM_HOST ? null : autologin.state(),
     systemHost: SYSTEM_HOST, loginScreen: serviceNow === 'disabled' ? false : null,
+    standalone: SERVICE_ON && !SYSTEM_HOST, // the service did not answer: this window serves viewers
   };
 }
 // The window of the person signed in shows the host's settings, with their own
 // recent computers. "Always reachable" there is the BeamDesk service itself.
 function faceConfig() {
+  // Until the host answers, show the copy of its ID and settings kept here,
+  // never an empty server.
+  const own = Object.fromEntries(IDENTITY.map((k) => [k, config.data[k]]));
   return {
-    ...(machine || { name: os.hostname(), allowControl: true, allowClipboard: true, allowFiles: true, allowAudio: true }),
+    ...(machine || { ...own, name: own.name || os.hostname() }),
     devices: config.data.devices.map(({ password, ...d }) => ({ ...d, hasPassword: !!password })),
     frontend: true, linkUp: !!peer?.open, startAtLogin: true, loginScreen: true,
     autoSignIn: null, embeddedRunning: !!machine?.embeddedRunning, platform: process.platform, version: app.getVersion(),
@@ -163,10 +174,12 @@ function createMain(show) {
   });
   secure(mainWindow);
   mainWindow.loadURL('app://beamdesk/index.html');
-  mainWindow.once('ready-to-show', () => { if (show) mainWindow.show(); });
-  mainWindow.on('close', (e) => { if (!quitting) { e.preventDefault(); mainWindow.hide(); } });
+  const win = mainWindow;
+  win.once('ready-to-show', () => { if (show) win.show(); });
+  win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
   // If the page that serves incoming connections dies, bring it back.
-  mainWindow.webContents.on('render-process-gone', () => { hostActive(false); if (!quitting) mainWindow.reload(); });
+  win.webContents.on('render-process-gone', () => { if (win !== mainWindow || win.isDestroyed()) return; hostActive(false); if (!quitting) win.reload(); });
+  win.on('session-end', () => { sessionEnding = true; }); // Windows: signing out or shutting down
 }
 function showMain() {
   if (!mainWindow) return;
@@ -253,6 +266,8 @@ const handleViewer = (name, fn) => ipcMain.handle(name, (e, ...a) => {
 
 function setupIpc() {
   handleMain('config:get', publicConfig);
+  handleMain('update:get', () => update);
+  handleMain('update:install', () => installUpdate());
   handleMain('config:set', (patch) => (FRONTEND ? faceSet(patch) : applyConfig(patch)));
   handleMain('loginscreen:set', async (on) => {
     const error = await syshost.setService(!!on, app.getPath('userData'));
@@ -381,14 +396,17 @@ async function startSystemHost() {
   setInterval(publish, 3000);
 }
 // FRONTEND: find the host, give it this window's ID once, then follow it.
+// Runs whenever the service is on, also while this window stands in for it.
 async function followHost() {
   const handlers = {
     'clipboard:read': () => clipboard.readText(),
     'clipboard:write': (t) => clipboard.writeText(String(t)),
     ...Object.fromEntries(Object.entries(files).map(([name, fn]) => [`files:${name}`, fn])),
   };
+  let downSince = Date.now();
   for (;;) {
     const l = syshost.readLink();
+    let why = l ? '' : 'it has not said where to find it yet';
     if (l) {
       try {
         const identity = { ...Object.fromEntries(IDENTITY.map((k) => [k, config.data[k]])), accessKey: config.unseal(config.data.accessKey) };
@@ -399,16 +417,35 @@ async function followHost() {
           else if (name === 'notify') notify(String(data?.title || 'BeamDesk'), String(data?.body || ''));
         };
         const p = await link.connect({ port: l.port, secret: l.secret, info: { identity }, handlers, onEvent });
+        if (!FRONTEND && cursorTimer) { p.close(); throw new Error('someone is connected here; handing back afterwards'); }
+        if (!FRONTEND) { console.log('BeamDesk service answers again: handing back to it.'); switchMode(true); }
         peer = p;
         const closed = new Promise((r) => p.once('close', r));
         onEvent('config', await p.call('config:get')); onEvent('state', await p.call('state'));
         await closed;
-      } catch (e) { console.error('BeamDesk service:', e.message); }
-      peer = null; remoteState = { linkDown: true };
-      mainWindow?.webContents.send('remote', remoteState); pushConfig();
+        why = 'the connection to it closed';
+      } catch (e) { why = e.message || String(e); console.error('BeamDesk service:', why); }
+      if (peer) downSince = Date.now();
+      peer = null;
     }
-    await new Promise((r) => setTimeout(r, 2000));
+    if (FRONTEND) {
+      remoteState = { linkDown: true, why, waited: Math.round((Date.now() - downSince) / 1000) };
+      mainWindow?.webContents.send('remote', remoteState); pushConfig();
+      if (Date.now() - downSince > FALLBACK_MS) { console.error(`BeamDesk service not answering (${why}): serving viewers from this window.`); switchMode(false); }
+    }
+    await new Promise((r) => setTimeout(r, FRONTEND ? 2000 : 10_000));
   }
+}
+// Between being the service's face and serving viewers here. The window is
+// made again: its page and settings differ between the two.
+function switchMode(face) {
+  FRONTEND = face; machine = null;
+  hostActive(false);
+  input.controller?.releaseAll?.();
+  input = face ? { controller: null, error: null } : InputController.create();
+  if (!face) applyEmbeddedServer().catch(() => {});
+  const shown = !!mainWindow?.isVisible();
+  const old = mainWindow; createMain(shown); old?.destroy();
 }
 // Keep a copy of the host's ID and password here, so this window can take
 // over with the same ID if the service is turned off.
@@ -432,6 +469,35 @@ async function faceSet(patch) {
   }
   pushConfig();
   return publicConfig();
+}
+
+// --- Updates -----------------------------------------------------------------
+// An installed copy asks to update when the server offers a newer installer.
+let update = null; let updateShown = '';
+const canUpdate = () => !SYSTEM_HOST && (process.env.BEAMDESK_UPDATE_TEST === '1'
+  || (app.isPackaged && (process.platform === 'win32' || (process.platform === 'linux' && app.getPath('exe').startsWith('/opt/BeamDesk/')))));
+async function checkUpdate() {
+  if (!canUpdate()) return;
+  try {
+    const server = FRONTEND ? faceConfig().server : config.data.server;
+    update = await updater.check({ server, current: app.getVersion() });
+  } catch (e) { console.error('Update check:', e.message); return; }
+  if (!update) return;
+  mainWindow?.webContents.send('update', update);
+  if (updateShown !== update.version) { updateShown = update.version; showMain(); } // once per version
+}
+async function installUpdate() {
+  if (!update) return 'There is no update.';
+  try {
+    const file = await updater.download(update, (f) => mainWindow?.webContents.send('update-progress', f));
+    if (process.env.BEAMDESK_UPDATE_DRYRUN === '1') { console.log('Update downloaded and checked:', file); return null; }
+    const error = await updater.install(file);
+    if (error) return error;
+    // Windows: the installer closes this copy and starts the new one.
+    // Linux: the package restarts the BeamDesk service; otherwise start again here.
+    if (process.platform === 'win32') { turningOff = true; app.quit(); } else if (!service.underService()) relaunch();
+    return null;
+  } catch (e) { return e.message || String(e); }
 }
 
 // --- Startup ---------------------------------------------------------------
@@ -475,12 +541,12 @@ async function start() {
   createMain(show);
   if (!SYSTEM_HOST) createTray();
   if (FRONTEND) followHost();
+  setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 3 * 3600_000);
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(ev, () => mainWindow.webContents.send('displays', refreshDisplays()));
   }
   powerMonitor.on('resume', () => mainWindow.webContents.send('wake'));
   powerMonitor.on('shutdown', () => { sessionEnding = true; });
-  mainWindow.on('session-end', () => { sessionEnding = true; }); // Windows: signing out or shutting down
   if (process.platform === 'linux' && !SYSTEM_HOST && autologin.lockAfterBoot()) console.log('Signed in by itself after a restart: screen locked.');
 }
 

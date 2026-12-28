@@ -49,20 +49,28 @@ function connectServer() {
     })
     .on('down', () => { online = false; status('down', 'Server not reachable, retrying…'); showId(); })
     .on('error', (m) => { if (m.code === 'rate-limited' && !online) status('down', 'The server refused: too many attempts'); })
-    .on('replaced', () => { s.close(); status('down', 'This ID is in use by another copy of BeamDesk'); });
+    .on('replaced', () => {
+      s.close();
+      // This window stood in for the service, whose host has taken over again.
+      if (config.standalone) { status('up', 'Reachable through the BeamDesk service'); return; }
+      status('down', 'This ID is in use by another copy of BeamDesk');
+      // The service's host is the one meant to be reachable: it takes the ID back.
+      if (config.systemHost) setTimeout(() => { if (signaling === s) { currentUrl = null; connectServer(); } }, 30_000);
+    });
   host.attach(s);
 }
 // FRONTEND: the service's host is online or not, and says so.
 function showRemote() {
   const st = host.state || {};
   online = !st.linkDown && !!st.online;
-  if (st.linkDown) status('down', 'Starting the BeamDesk service…');
+  if (st.linkDown) status('down', (st.waited || 0) < 8 ? 'Starting the BeamDesk service…' : `The BeamDesk service is not answering (${st.why || 'no reply'}). This window will take over in a moment.`);
   else status(st.kind || '', st.status || 'Connecting to the server…');
   showId();
 }
 if (config.frontend) host.addEventListener('change', showRemote);
 native.onWake(() => signaling?.kick());
-const showId = () => { swap($('my-id'), online && config.deviceId ? groups(config.deviceId) : '—'); $('copy-id').disabled = !online; };
+// With the service, its ID shows while it starts too: it is the one to give out.
+const showId = () => { const known = (online || config.frontend) && config.deviceId; swap($('my-id'), known ? groups(config.deviceId) : '—'); $('copy-id').disabled = !known; };
 
 // --- this computer ---
 host.addEventListener('password', () => { swap($('my-password'), host.password); });
@@ -135,6 +143,25 @@ host.addEventListener('change', () => {
 });
 
 const asking = [];
+// --- updates: a newer BeamDesk must be installed to go on (app/updater.js) ---
+function offerUpdate(u) {
+  if (!u) return;
+  const mb = u.size >= 1e6 ? ` (${Math.round(u.size / 1e6)} MB)` : '';
+  $('update-text').textContent = `Version ${u.version} of BeamDesk is ready${mb}. Update to keep using BeamDesk. You have version ${config.version}.`;
+  if (!$('update').open) $('update').showModal();
+}
+$('update').addEventListener('cancel', (e) => e.preventDefault()); // Escape does not skip it
+$('update-go').onclick = async () => {
+  const go = $('update-go'); go.disabled = true; go.textContent = 'Downloading…';
+  $('update-error').hidden = true; $('update-progress').hidden = false; $('update-progress').value = 0;
+  const error = await native.installUpdate().catch((e) => e.message);
+  if (error) { $('update-error').textContent = error; $('update-error').hidden = false; go.disabled = false; go.textContent = 'Try again'; $('update-progress').hidden = true; return; }
+  go.textContent = 'Installing… BeamDesk starts again by itself';
+};
+native.onUpdateProgress((f) => { $('update-progress').value = f; if (f >= 1) $('update-go').textContent = 'Installing…'; });
+native.onUpdate(offerUpdate);
+native.getUpdate().then(offerUpdate);
+
 host.addEventListener('approve', (e) => { asking.push(e.detail); native.attention(); askNext(); publish(); });
 host.addEventListener('change', () => { if (asking[0]?.closed) { $('approve').close(); asking.shift(); askNext(); } });
 function askNext() { if (!$('approve').open && asking.length) { $('approve-name').textContent = asking[0].name; $('approve').showModal(); } }

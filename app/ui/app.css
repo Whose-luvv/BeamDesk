@@ -43,3 +43,5 @@ dialog.sheet form { display: flex; flex-direction: column; gap: 10px; }
 dialog.sheet h2 { margin: 0; font-size: 20px; overflow: hidden; text-overflow: ellipsis; } dialog.sheet p { margin: 0 0 6px; }
 dialog.sheet button { padding: 14px; font-size: 16px; border-radius: 12px; }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+
+#update-error { color: var(--bad); }

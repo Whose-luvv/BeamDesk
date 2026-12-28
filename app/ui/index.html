@@ -86,6 +86,15 @@
   </form>
 </dialog>
 
+<dialog id="update">
+  <h2>Update BeamDesk</h2>
+  <p id="update-text" style="margin:10px 0 6px"></p>
+  <p class="small soft" style="margin:0 0 18px">Your ID, passwords and settings stay as they are. This computer stays reachable while you decide.</p>
+  <progress id="update-progress" max="1" value="0" hidden style="width:100%;margin-bottom:14px"></progress>
+  <p id="update-error" class="small" style="color:var(--bad);margin:0 0 14px" hidden></p>
+  <div class="row" style="justify-content:flex-end"><button id="update-go" class="primary">Update now</button></div>
+</dialog>
+
 <dialog id="approve">
   <h2>Incoming connection</h2>
   <p style="margin:10px 0 20px"><b id="approve-name"></b> wants to connect to this computer.</p>

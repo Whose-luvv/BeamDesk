@@ -58,6 +58,30 @@ every user must uninstall and reinstall.
 Installed apps do not update themselves; users download and install the new
 version (the `.deb` and `.exe` install over the old one, settings are kept).
 
+## Updates in place
+
+Installed apps check the server's `/downloads.json` (desktop: at start and
+every 3 hours, `app/updater.js`; Android: on the app home, `app/ui/app.js`).
+When it lists a newer installer for their platform, they show an "Update
+BeamDesk" window that Escape or Back does not close. "Update now":
+
+- **Windows:** downloads the `.exe`, checks its SHA-256, runs it silently
+  (`/S --updated --force-run`) after one administrator approval; the
+  installer closes BeamDesk and starts the new one.
+- **Ubuntu** (installed from the `.deb` under `/opt/BeamDesk`): downloads and
+  checks the `.deb`, installs it with `pkexec apt-get install`; the package
+  restarts BeamDesk.
+- **Android 1.2.0+:** the bridge's `installUpdate(name, sha256)` downloads
+  and checks the APK and opens Android's installer through
+  `UpdateProvider` (`REQUEST_INSTALL_PACKAGES`). Older apps save the APK to
+  Downloads through the file bridge, to open from there.
+
+Apps before 1.2.0 (desktop) have no updater: they need one manual install.
+So a release is only offered once its installer is in `downloads/` (or the
+GitHub release) and its name carries the version, as `npm run dist:*` makes it.
+Testing: `BEAMDESK_UPDATE_TEST=1` checks from an unpacked app and
+`BEAMDESK_UPDATE_DRYRUN=1` stops after the download and checksum.
+
 ## Version history
 
 | Version | Content |
@@ -68,4 +92,6 @@ version (the `.deb` and `.exe` install over the old one, settings are kept).
 | 1.0.3 | Sharp picture while the screen moves (bitrate follows the connection, no "content needs" ceiling); 16 viewers on the desktop host, "computer is full" message, relay support and keyboard arrow in the bundled viewer |
 | 1.0.4 | The bitrate rises when the encoder is starved during heavy screen changes, instead of staying stuck low (blur, skipped frames, delay); stays below the rate that last overfilled the line |
 | 1.0.5 | Always reachable: back by itself after quit, kill or crash (systemd `Restart=always`, relaunch, Windows keep-alive task); `.deb` upgrade restarts it; "Reachable after a restart too" on Ubuntu (automatic login + lock); green/red online dots for saved computers |
-| 1.1.0 | Sign-in and lock screen: Windows service (per-machine installer, UAC once), Ubuntu login-screen service (optional); BeamDesk window as the host's face; phone app home (computers, settings, Android saved passwords) (current installers) |
+| 1.1.0 | Sign-in and lock screen: Windows service (per-machine installer, UAC once), Ubuntu login-screen service (optional); BeamDesk window as the host's face; phone app home (computers, settings, Android saved passwords) |
+| 1.1.1 | Android only: full screen with a pull-down toolbar drawer, Disconnect returns to the app home |
+| 1.2.0 | "Update BeamDesk" pop-up with one-tap update (Windows, Ubuntu, Android); the window never asks for a server while the service starts, and serves viewers itself if the service does not answer (current installers) |

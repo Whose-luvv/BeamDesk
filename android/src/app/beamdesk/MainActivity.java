@@ -24,7 +24,13 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -162,6 +168,32 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String server() { return base; }
     @JavascriptInterface public void changeServer() { runOnUiThread(new Runnable() { @Override public void run() { askServer(null); } }); }
     @JavascriptInterface public void fullscreen(final boolean on) { runOnUiThread(new Runnable() { @Override public void run() { immersive(on); } }); }
+    /** "Update now": downloads downloads/<name> from this app's server, checks
+     *  its SHA-256 and hands it to Android's installer, which asks the user.
+     *  The page hears back through window.beamdeskUpdateDone(error or ''). */
+    @JavascriptInterface public void installUpdate(final String name, final String sha256) {
+      new Thread(new Runnable() { @Override public void run() {
+        String error = "";
+        try {
+          if (!name.matches("beamdesk_[0-9.]+\\.apk")) throw new Exception("Not a BeamDesk update.");
+          HttpURLConnection c = (HttpURLConnection) new URL(base + "/downloads/" + name).openConnection();
+          c.setConnectTimeout(15000); c.setReadTimeout(30000);
+          if (c.getResponseCode() != 200) throw new Exception("The download failed (" + c.getResponseCode() + ").");
+          File f = UpdateProvider.file(MainActivity.this);
+          MessageDigest md = MessageDigest.getInstance("SHA-256");
+          InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f);
+          try { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { md.update(b, 0, n); out.write(b, 0, n); } } finally { in.close(); out.close(); }
+          StringBuilder hex = new StringBuilder(); for (byte x : md.digest()) hex.append(String.format("%02x", x));
+          if (!hex.toString().equalsIgnoreCase(sha256)) { f.delete(); throw new Exception("The download was damaged. Try again."); }
+          Uri uri = Uri.parse("content://" + UpdateProvider.AUTHORITY + "/" + UpdateProvider.NAME);
+          Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+          startActivity(i);
+        } catch (Exception e) { error = e.getMessage() == null ? "The update failed." : e.getMessage(); }
+        final String js = "window.beamdeskUpdateDone && window.beamdeskUpdateDone(" + org.json.JSONObject.quote(error) + ")";
+        runOnUiThread(new Runnable() { @Override public void run() { web.evaluateJavascript(js, null); } });
+      } }).start();
+    }
     @JavascriptInterface public String version() {
       try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
     }

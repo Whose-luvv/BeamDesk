@@ -108,7 +108,16 @@ How it fits together (`app/main.js`: `SYSTEM_HOST`, `FRONTEND`):
   disabled): shows the host's ID, password, sessions and "ask before
   connecting" (`app/ui/remote-host.js` stands in for `Host`), changes its
   settings, and keeps a copy of its ID and password so it can take over with
-  the same ID if the service is turned off.
+  the same ID if the service is turned off. Until the host answers it shows
+  that kept copy (ID, server), never an empty server.
+- **Fallback:** if the host does not answer for 25 s (`FALLBACK_MS`), the
+  window serves viewers itself, as before the service existed (`switchMode`
+  in `app/main.js` makes the window again in the other mode). The status line
+  says why the service did not answer. It keeps trying the link every 10 s and
+  hands back once the host answers, but not while someone is connected to the
+  window. If both registered the ID, the service's host takes it back 30 s
+  after being replaced; the window then just says "Reachable through the
+  BeamDesk service".
 - **ID:** the host has none of its own; the first window that connects hands
   over its ID, token and permanent password (`adopted`).
 - **Files and clipboard** run in the window, as the signed-in person, never as

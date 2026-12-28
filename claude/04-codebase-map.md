@@ -35,6 +35,7 @@ where the weight is.
 | --- | --- |
 | `main.js` | Starts the app: settings, server address, single instance, `app://beamdesk` protocol for the UI, permissions, screen picker, tray, IPC handlers, embedded server, Chromium switches for low delay |
 | `config.js` | Settings file `beamdesk.json` in the user data folder; `seal`/`unseal` secrets with the OS keychain (`safeStorage`), or without it (`plainSecrets`, `reseal()`) |
+| `updater.js` | Update in place: newer installer on the server's `/downloads.json`, download, SHA-256 check, silent install |
 | `link.js` | Host ↔ window link of the system service (WebSocket on 127.0.0.1 with a secret) |
 | `syshost.js`, `winhost.js`, `linuxhost.js` | System service per platform: state, turn on/off (UAC / pkexec), link file, console user; Windows input helper |
 | `linux-supervisor.js` | Root supervisor: keeps the host on the display in front |
@@ -92,6 +93,7 @@ where the weight is.
 | File | Purpose |
 | --- | --- |
 | `AndroidManifest.xml` | Package `app.beamdesk`, Android 10+ (minSdk 29), internet permission |
+| `src/app/beamdesk/UpdateProvider.java` | Lends the downloaded update APK to Android's installer |
 | `src/app/beamdesk/MainActivity.java` | WebView that opens `<server>/viewer.html`; asks for the server address if it cannot connect; file chooser; back button |
 | `res/values/styles.xml` | Theme |
 | `Dockerfile` | Android SDK build tools image |

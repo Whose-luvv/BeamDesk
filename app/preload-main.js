@@ -14,5 +14,7 @@ contextBridge.exposeInMainWorld('native', {
   // Windows with the BeamDesk service (app/link.js).
   setLoginScreen: call('loginscreen:set'), mirror: (state) => ipcRenderer.send('mirror', state), onCommand: on('command'),
   remoteState: call('remote:state'), remoteCommand: call('remote:command'), onRemote: on('remote'),
+  // Updates (app/updater.js).
+  getUpdate: call('update:get'), installUpdate: call('update:install'), onUpdate: on('update'), onUpdateProgress: on('update-progress'),
   files: Object.fromEntries(['list', 'openRead', 'read', 'openWrite', 'write', 'close'].map((n) => [n, call(`files:${n}`)])),
 });
