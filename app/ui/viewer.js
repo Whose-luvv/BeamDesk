@@ -182,21 +182,82 @@ let noticeTimer;
 function notice(text) { $('notice').textContent = text; $('notice').hidden = false; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 6000); }
 
 // --- pointer ---
-// The remote pointer is left out of the video and drawn here by the local
-// system, so it follows the hand with no delay at all.
-let cursor = { css: 'default' };
-function setCursor(c) { cursor = c; applyCursor(); }
+// The remote pointer is left out of the video. One white pointer is drawn
+// here instead, in the shape the remote one has (arrow, text, hand...): it
+// follows the local mouse with no delay, and the remote pointer when that
+// moves by itself or on touch screens. The local system pointer is hidden
+// over the remote screen while the mouse controls it.
+const svg = (body, w = 24) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`)}`;
+const dbl = 'M4 12h16M4 12l3.5-3.5M4 12l3.5 3.5M20 12l-3.5-3.5M20 12l-3.5 3.5';
+const SHAPES = {
+  default: [svg('<path stroke="none" d="M4.5 2.2v17.6l4.7-4.5 3.2 7 3.1-1.4-3.2-6.9h6.4z"/>'), 4.5, 2.2],
+  text: [svg('<path fill="none" stroke-width="2.4" d="M8.5 3.5h7M8.5 20.5h7M12 3.5v17"/>'), 12, 12],
+  pointer: [svg('<path stroke="none" d="M9.3 3.6a1.7 1.7 0 0 1 3.4 0v6.6l.3-.1a1.6 1.6 0 0 1 3 .7v.4a1.6 1.6 0 0 1 2.9.9v.5a1.5 1.5 0 0 1 2.6 1v3.7c0 3.5-2.7 5.9-6 5.9h-1.6c-2 0-3.5-.9-4.8-2.5L4.3 15a1.7 1.7 0 0 1 2.5-2.2l2.5 2.4z"/>'), 11, 2.4],
+  grab: [svg('<path stroke="none" d="M7 9.5a1.6 1.6 0 0 1 3.2 0V8a1.6 1.6 0 0 1 3.2 0v.6a1.6 1.6 0 0 1 3.2.2v1a1.5 1.5 0 0 1 3 .4v5.3c0 3.6-2.7 6-6 6h-1.4c-2.2 0-3.8-1-5-2.7l-2.9-4.3a1.6 1.6 0 0 1 2.6-1.9L7 14z"/>'), 12, 12],
+  wait: [svg('<circle cx="12" cy="12" r="8" fill="none" stroke-width="3" stroke-dasharray="36 14"/>'), 12, 12, true],
+  crosshair: [svg('<path fill="none" stroke-width="2.2" d="M12 3v7M12 14v7M3 12h7M14 12h7"/>'), 12, 12],
+  move: [svg(`<path fill="none" stroke-width="2.2" d="${dbl}M12 4v16M12 4L8.5 7.5M12 4l3.5 3.5M12 20l-3.5-3.5M12 20l3.5-3.5"/>`), 12, 12],
+  'not-allowed': [svg('<circle cx="12" cy="12" r="8" fill="none" stroke-width="2.6"/><path stroke-width="2.6" d="M6.5 17.5l11-11"/>'), 12, 12],
+  'ew-resize': [svg(`<path fill="none" stroke-width="2.4" d="${dbl}"/>`), 12, 12],
+  'ns-resize': [svg(`<path fill="none" stroke-width="2.4" transform="rotate(90 12 12)" d="${dbl}"/>`), 12, 12],
+  'nwse-resize': [svg(`<path fill="none" stroke-width="2.4" transform="rotate(45 12 12)" d="${dbl}"/>`), 12, 12],
+  'nesw-resize': [svg(`<path fill="none" stroke-width="2.4" transform="rotate(-45 12 12)" d="${dbl}"/>`), 12, 12],
+  help: [svg('<path stroke="none" d="M3 1.8v15.8l4.2-4 2.9 6.3 2.8-1.3-2.9-6.2h5.8z"/><path fill="none" stroke-width="2" d="M15.5 15.2a2.6 2.6 0 1 1 3.6 2.4c-.8.3-1.1.8-1.1 1.6"/><circle cx="18" cy="22" r="1.1" stroke="none"/>'), 3, 1.8],
+};
+const ALIAS = { progress: 'wait', grabbing: 'grab', 'all-scroll': 'move', 'col-resize': 'ew-resize', 'row-resize': 'ns-resize', 'vertical-text': 'text', cell: 'crosshair', 'context-menu': 'default', alias: 'default', copy: 'default', 'no-drop': 'not-allowed', 'e-resize': 'ew-resize', 'w-resize': 'ew-resize', 'n-resize': 'ns-resize', 's-resize': 'ns-resize', 'ne-resize': 'nesw-resize', 'sw-resize': 'nesw-resize', 'nw-resize': 'nwse-resize', 'se-resize': 'nwse-resize' };
+let cursor = { css: 'default' }; let kind = ''; // '' so the first shape is always drawn
+function setCursor(c) { cursor = c || { css: 'default' }; applyCursor(); }
+// A cursor that came as a picture (no name: a Chrome-based app, a custom one)
+// is drawn in its own outline, painted white like the others.
+let pictureFor = ''; let pictureReady = '';
+function whiten({ url, hx = 0, hy = 0 }) {
+  if (url === pictureFor) return;
+  pictureFor = url;
+  const img = new Image();
+  img.onload = () => {
+    if (pictureFor !== url || !img.naturalWidth) return;
+    const w = img.naturalWidth; const h = img.naturalHeight; const s = 24 / Math.max(w, h);
+    const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, w * s, h * s);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, 24, 24);
+    SHAPES.picture = [c.toDataURL('image/png'), hx * s, hy * s]; pictureReady = url;
+    if (cursor.url === url) { kind = ''; applyCursor(); }
+  };
+  img.src = url;
+}
 function applyCursor() {
-  const safe = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(cursor.url || '');
-  stage.style.cursor = !allowed.control || $('view-only').checked ? 'default' : safe ? `url(${cursor.url}) ${cursor.hx | 0} ${cursor.hy | 0}, default` : /^[a-z-]+$/.test(cursor.css || '') ? cursor.css : 'default';
-  $('ghost').src = safe ? cursor.url : ARROW;
+  const name = ALIAS[cursor.css] || cursor.css;
+  if (cursor.url) whiten(cursor);
+  const next = cursor.css === 'none' ? 'none'
+    : cursor.url ? (pictureReady === cursor.url ? 'picture' : kind || 'default') // drawn once painted
+      : SHAPES[name] ? name : 'default';
+  const p = $('pointer');
+  if (next !== kind) {
+    kind = next;
+    if (SHAPES[kind]) {
+      const [url, hx, hy, spin] = SHAPES[kind];
+      $('pointer-img').src = url; p.style.setProperty('--hx', `${hx}px`); p.style.setProperty('--hy', `${hy}px`);
+      p.classList.toggle('spin', !!spin);
+      p.classList.remove('changed'); void p.offsetWidth; p.classList.add('changed');
+    }
+  }
+  p.dataset.kind = kind; p.style.visibility = kind === 'none' ? 'hidden' : '';
+  // While the mouse drives the remote pointer, the white one is the only one.
+  stage.style.cursor = allowed.control && !$('view-only').checked ? 'none' : 'default';
 }
-const ARROW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="22"><path d="M1 1v17l4.5-4 3 7 3-1.3-3-6.7h6z" fill="#111" stroke="#fff"/></svg>')}`;
-function showGhost({ x, y }) {
-  const g = $('ghost');
-  g.hidden = x < 0 || y < 0 || x > 1 || y > 1;
-  g.style.transform = `translate(${x * view.width - (cursor.hx || 1)}px, ${y * view.height - (cursor.hy || 1)}px)`;
+// The mouse left the remote screen: so does the pointer it was driving.
+stage.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch' && performance.now() - localAt < 400) { $('pointer').hidden = true; localAt = 0; } });
+$('pointer').addEventListener('animationend', (e) => { if (e.animationName === 'pointer-pop') $('pointer').classList.remove('changed'); });
+let movingTimer = null; let localAt = 0;
+function placePointer(x, y) {
+  const p = $('pointer'); const [, hx = 4.5, hy = 2.2] = SHAPES[kind] || [];
+  p.hidden = x < 0 || y < 0 || x > 1 || y > 1;
+  p.style.transform = `translate(${x * view.width - hx}px, ${y * view.height - hy}px)`;
+  p.classList.add('moving'); clearTimeout(movingTimer);
+  movingTimer = setTimeout(() => p.classList.remove('moving'), 140);
 }
+// The remote pointer moved: shown unless the local mouse is driving it.
+function showGhost({ x, y }) { if (performance.now() - localAt > 400) placePointer(x, y); }
 const point = (e) => view.point(e.clientX, e.clientY);
 
 const MOVE_GAP = 4; // ms; up to 250 positions a second
@@ -207,8 +268,8 @@ function sendMove() { clearTimeout(moveTimer); moveTimer = null; if (moveNext &&
 stage.addEventListener('onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove', (e) => {
   if (e.pointerType !== 'touch') view.follow(e.clientX, e.clientY);
   if (!canControl() || e.pointerType === 'touch') return;
-  $('ghost').hidden = true;
   moveNext = point(e);
+  localAt = performance.now(); placePointer(...moveNext);
   const wait = MOVE_GAP - (performance.now() - moveAt);
   if (wait <= 0) sendMove(); else moveTimer ??= setTimeout(sendMove, wait);
 });

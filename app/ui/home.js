@@ -39,6 +39,7 @@ function connectServer() {
   presence = new Presence(s);
   presence.addEventListener('change', () => { if (presence?.signaling === signaling) showDots(); });
   presence.watch(config.devices.map((d) => d.id));
+  s.on('up', () => native.checkUpdate?.().catch(() => {})); // a new build may be out (app/updater.js)
   if (config.frontend) { showRemote(); return; } // the dots only: the service's host is the one registered
   status('', 'Connecting to the server…');
   s.on('up', () => s.send({ t: 'register', id: config.deviceId, token: config.token }))

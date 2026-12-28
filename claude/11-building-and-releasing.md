@@ -61,7 +61,9 @@ version (the `.deb` and `.exe` install over the old one, settings are kept).
 ## Updates in place
 
 Installed apps check the server's `/downloads.json` (desktop: at start and
-every 3 hours, `app/updater.js`; Android: on the app home, `app/ui/app.js`).
+whenever it reconnects to the server, which happens to every app within
+seconds of a deploy because the server restarts; also every 30 minutes and
+when the window opens, `app/updater.js`; Android: on the app home, `app/ui/app.js`).
 When it lists a newer installer for their platform, they show an "Update
 BeamDesk" window that Escape or Back does not close. "Update now":
 
@@ -105,4 +107,5 @@ test checks it before every commit.
 | 1.1.1 | Android only: full screen with a pull-down toolbar drawer, Disconnect returns to the app home |
 | 1.2.0 | "Update BeamDesk" pop-up with one-tap update (Windows, Ubuntu, Android); the window never asks for a server while the service starts, and serves viewers itself if the service does not answer |
 | 1.2.1 | Windows fixed: Koffi's native module matched again (input, the service's link and the sign-in screen work); no busy cursor (no keep-alive task with the service, no `icacls`, service starts the host without launch feedback); Android updates install through Android's installer session and BeamDesk opens again |
-| 1.3.0 | Two-factor authentication: authenticator-app code (or backup code) on every connection, set up with a QR code in Settings (current installers) |
+| 1.3.0 | Two-factor authentication: authenticator-app code (or backup code) on every connection, set up with a QR code in Settings |
+| 1.3.1 | One white viewer pointer that takes the remote's shape (text, hand, resize...) and grows while moving; the update card shows right after a release (checks on reconnect, every 30 min, on window open) (current installers) |

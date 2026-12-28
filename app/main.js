@@ -27,7 +27,10 @@ if (process.env.BEAMDESK_PROFILE) app.setPath('userData', path.resolve(process.e
 // and lock, or the window of the person signed in, which is only the host's
 // face (FRONTEND). Without the service: as before.
 const SYSTEM_HOST = !!syshost && process.argv.includes('--system-host');
-const serviceNow = syshost && !SYSTEM_HOST ? syshost.serviceState() : null;
+// A test profile (BEAMDESK_PROFILE) never becomes the face of this computer's
+// real service: only of a test one (BEAMDESK_LINK_DIR).
+const TEST_PROFILE = !!process.env.BEAMDESK_PROFILE && !process.env.BEAMDESK_LINK_DIR;
+const serviceNow = syshost && !SYSTEM_HOST && !TEST_PROFILE ? syshost.serviceState() : null;
 // The service is on for this computer: this window is normally its face.
 const SERVICE_ON = serviceNow === 'running' || serviceNow === 'stopped';
 // If the service's host does not answer, this window does not leave the
@@ -184,6 +187,7 @@ function createMain(show) {
 }
 function showMain() {
   if (!mainWindow) return;
+  if (Date.now() - updateChecked > 60_000) checkUpdate();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show(); mainWindow.focus();
 }
@@ -275,6 +279,10 @@ function setupIpc() {
   });
   handleMain('2fa:check', (code) => checkCode(String(code || '').slice(0, 20)));
   handleMain('update:get', () => update);
+  // The window reconnected to the server. A push to main redeploys the server,
+  // which drops every connection: a new build is most likely just out. Look,
+  // spread over a few seconds so not every computer asks at the same moment.
+  handleMain('update:check', () => { if (Date.now() - updateChecked > 20_000) setTimeout(checkUpdate, 2000 + Math.random() * 18_000); });
   handleMain('update:install', () => installUpdate());
   handleMain('config:set', (patch) => (FRONTEND ? faceSet(patch) : applyConfig(patch)));
   handleMain('loginscreen:set', async (on) => {
@@ -546,11 +554,12 @@ async function keepTwoFactor() {
 
 // --- Updates -----------------------------------------------------------------
 // An installed copy asks to update when the server offers a newer installer.
-let update = null; let updateShown = '';
+let update = null; let updateShown = ''; let updateChecked = 0;
 const canUpdate = () => !SYSTEM_HOST && (process.env.BEAMDESK_UPDATE_TEST === '1'
   || (app.isPackaged && (process.platform === 'win32' || (process.platform === 'linux' && app.getPath('exe').startsWith('/opt/BeamDesk/')))));
 async function checkUpdate() {
   if (!canUpdate()) return;
+  updateChecked = Date.now();
   try {
     const server = FRONTEND ? faceConfig().server : config.data.server;
     update = await updater.check({ server, current: app.getVersion() });
@@ -614,7 +623,8 @@ async function start() {
   createMain(show);
   if (!SYSTEM_HOST) createTray();
   if (FRONTEND) followHost();
-  setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 3 * 3600_000);
+  // At start, every 30 minutes, and when someone opens the window.
+  setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 30 * 60_000);
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(ev, () => mainWindow.webContents.send('displays', refreshDisplays()));
   }

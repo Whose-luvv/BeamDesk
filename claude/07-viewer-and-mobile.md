@@ -91,9 +91,31 @@ shows when the host is overloaded. It is not the server's ping.
 
 ## Mouse pointer
 
-The pointer is drawn locally by the viewer in the shape the host reports
-(`cursor` message), so it never lags. The host's own picture does not contain
-the pointer on Linux; on Windows and macOS it does and trails slightly.
+The viewer shows exactly one pointer: a white one (`#pointer` in
+`viewer.html`, the `pointer` section of `viewer.js`). While the mouse controls
+the remote computer, the local system pointer is hidden over the remote screen
+(`stage.style.cursor = 'none'`); in view-only mode it stays, and the white one
+follows the remote pointer.
+
+- **Shape.** The host reports it in a `cursor` message. A named shape (`css`:
+  `text`, `pointer`, `ew-resize`...) is drawn from the white SVGs in `SHAPES`,
+  with `ALIAS` folding similar names together. Windows sends names
+  (`win32.js` matches the system cursors), and Linux does too when the X cursor
+  has a theme name (`KINDS` in `x11.js`). A cursor that arrives only as a
+  picture (Chrome-based apps on Linux, custom cursors) is painted solid white
+  in its own outline (`whiten()`). The current kind is in
+  `#pointer[data-kind]`.
+- **Animation.** It grows a little while moving (`.moving`, removed 140 ms
+  after the last move), pops in when the shape changes (`.changed`), and spins
+  for `wait`. All of it is off under `prefers-reduced-motion`.
+- **Lag.** It follows the local mouse at once and the remote pointer only
+  when that moves by itself (400 ms after the last local move), or on touch.
+- **X quirk.** Some X servers stop answering a connection about the cursor
+  image once the shape changed, so `x11.js` reads it on its own connection and
+  reopens that connection when the answer comes back empty.
+
+The host's own picture does not contain the pointer on Linux; on Windows and
+macOS it does and trails slightly.
 
 ## Phones and tablets (`app/ui/touch.js`)
 

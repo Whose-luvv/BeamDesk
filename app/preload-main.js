@@ -17,6 +17,6 @@ contextBridge.exposeInMainWorld('native', {
   // Two-factor authentication (app/totp.js).
   twoFactor: call('2fa'), checkCode: call('2fa:check'),
   // Updates (app/updater.js).
-  getUpdate: call('update:get'), installUpdate: call('update:install'), onUpdate: on('update'), onUpdateProgress: on('update-progress'),
+  getUpdate: call('update:get'), checkUpdate: call('update:check'), installUpdate: call('update:install'), onUpdate: on('update'), onUpdateProgress: on('update-progress'),
   files: Object.fromEntries(['list', 'openRead', 'read', 'openWrite', 'write', 'close'].map((n) => [n, call(`files:${n}`)])),
 });

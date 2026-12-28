@@ -106,14 +106,13 @@ $('s-about').textContent = `BeamDesk${has('version') ? ` ${android.version()}` :
 const versionOf = (name) => (/^beamdesk_(\d+)\.(\d+)\.(\d+)\.apk$/.exec(String(name || '')) || []).slice(1).map(Number);
 const newer = (a, b) => { for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; };
 async function checkUpdate() {
-  if (!android) return;
+  if (!android || $('update').open) return; // already offered, maybe installing
   const file = await fetch('/downloads.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => d.android).catch(() => null);
   const latest = versionOf(file?.name);
   // Apps before 1.1.0 cannot say their version: they are older than any offered.
   const mine = has('version') ? android.version().split('.').map(Number) : [0, 0, 0];
   if (latest.length !== 3 || !newer(latest, mine)) return;
   $('update-text').textContent = `Version ${latest.join('.')} is ready. Update to keep using BeamDesk.${has('version') ? ` You have version ${android.version()}.` : ''}`;
-  $('update').addEventListener('cancel', (e) => e.preventDefault()); // Back does not skip it
   $('update-go').onclick = () => startUpdate(file);
   if (!$('update').open) $('update').showModal();
 }
@@ -148,7 +147,14 @@ async function startUpdate(file) {
     $('update-note').textContent = `Download ${location.origin}/downloads/${file.name} in your browser and open it to install.`;
   }
 }
-checkUpdate();
+$('update').addEventListener('cancel', (e) => e.preventDefault()); // Back does not skip it
+// At start, when the app comes back to the front, and when it reconnects to
+// the server (a deploy restarts the server: a new build is likely out).
+let lastCheck = 0;
+const checkSoon = () => { if (Date.now() - lastCheck > 20_000) { lastCheck = Date.now(); checkUpdate(); } };
+checkSoon();
+presence.signaling.on('up', checkSoon);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSoon(); });
 
 showComputers();
 tab(location.hash === '#settings' ? 'settings' : 'home');

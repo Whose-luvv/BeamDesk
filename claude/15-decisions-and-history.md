@@ -62,7 +62,8 @@
 | 2026-12-28 | `9d25161` | 1.1.1 (Android only): viewer full screen with a pull-down toolbar drawer (the app hides the system bars; iPhone gets the drawer too), Disconnect from the phone app returns to its home; desktop installers stay 1.1.0 |
 | 2026-12-28 | `48f614a` | 1.2.0: update pop-up with one-tap update on Windows, Ubuntu and Android; the window shows the kept ID and server while the service starts and serves viewers itself if the service does not answer for 25 s; installers rebuilt |
 | 2026-12-28 | `e358dd9` | 1.2.1: Windows Koffi mismatch fixed (service link, input), no busy cursor, Android one-tap update through the installer session; installers rebuilt |
-| 2026-12-28 | (this commit) | 1.3.0: two-factor authentication with authenticator apps (offline on the phone) and backup codes, on every connection; installers rebuilt |
+| 2026-12-28 | f9a9987 | 1.3.0: two-factor authentication with authenticator apps (offline on the phone) and backup codes, on every connection; installers rebuilt |
+| 2026-12-28 | (this commit) | 1.3.1: single white animated viewer pointer in the remote's shape (named X cursors, white outline for picture cursors, X cursor connection reopened when it goes quiet); apps check for updates on server reconnect, every 30 min and on window open, so the card appears right after a release; tests no longer reach the real system service; installers rebuilt |
 
 ## Problems found during development (and fixed)
 

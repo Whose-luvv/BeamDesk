@@ -35,6 +35,35 @@ module.exports = function createX11() {
   const BUTTONS = [1, 2, 3, 8, 9]; // DOM left, middle, right, back, forward
   let scrollX = 0; let scrollY = 0;
   let lastSerial = null;
+  // The pointer's picture is read on a connection of its own. Some X servers
+  // stop answering a connection about the pointer once its shape changed,
+  // while a new connection gets the new shape: so an empty answer reopens it.
+  let curDpy = XOpenDisplay(null) || dpy; let reopenAt = 0;
+  function readCursor() {
+    let p = getCursor(curDpy);
+    if (!p && Date.now() > reopenAt) {
+      reopenAt = Date.now() + 250;
+      const fresh = XOpenDisplay(null);
+      if (fresh) { if (curDpy !== dpy) XCloseDisplay(curDpy); curDpy = fresh; p = getCursor(curDpy); }
+    }
+    return p;
+  }
+  // X cursor names (themes use both the old X names and the CSS ones) to the
+  // kind of pointer the viewer draws.
+  const KINDS = {
+    default: ['left_ptr', 'default', 'arrow', 'top_left_arrow', 'right_ptr', 'context-menu'],
+    text: ['xterm', 'text', 'ibeam', 'vertical-text'],
+    pointer: ['hand', 'hand1', 'hand2', 'pointer', 'pointing_hand', 'e29285e634086352946a0e7090d73106', '9d800788f1b08800ae810202380a0822'],
+    wait: ['watch', 'wait'], progress: ['left_ptr_watch', 'progress', '08e8e1c95fe2fc01f976f1e063a24ccd', '3ecb610c1bf2410f44200f48c40d3599'],
+    crosshair: ['crosshair', 'cross', 'tcross', 'cell', 'plus'], move: ['fleur', 'move', 'all-scroll', 'size_all'],
+    'not-allowed': ['not-allowed', 'crossed_circle', 'no-drop', 'circle', 'forbidden'],
+    'ew-resize': ['sb_h_double_arrow', 'h_double_arrow', 'ew-resize', 'col-resize', 'left_side', 'right_side', 'e-resize', 'w-resize', 'size_hor', 'split_h'],
+    'ns-resize': ['sb_v_double_arrow', 'v_double_arrow', 'ns-resize', 'row-resize', 'top_side', 'bottom_side', 'n-resize', 's-resize', 'size_ver', 'split_v'],
+    'nwse-resize': ['bd_double_arrow', 'nwse-resize', 'top_left_corner', 'bottom_right_corner', 'nw-resize', 'se-resize', 'size_fdiag'],
+    'nesw-resize': ['fd_double_arrow', 'nesw-resize', 'top_right_corner', 'bottom_left_corner', 'ne-resize', 'sw-resize', 'size_bdiag'],
+    help: ['question_arrow', 'help', 'whats_this', 'left_ptr_help'], grab: ['grab', 'openhand', 'grabbing', 'closedhand', 'dnd-move'],
+  };
+  const KIND = new Map(Object.entries(KINDS).flatMap(([css, names]) => names.map((n) => [n, css])));
 
   const click = (b) => { button(dpy, b, 1, 0); button(dpy, b, 0, 0); };
 
@@ -76,7 +105,7 @@ module.exports = function createX11() {
     /** Pointer position, plus the shape when it changed since the last call. */
     cursor(force) {
       if (!hasFixes) return null;
-      const p = getCursor(dpy);
+      const p = readCursor();
       if (!p) return null;
       const c = koffi.decode(p, CursorImage);
       const out = { x: c.x, y: c.y };
@@ -95,10 +124,14 @@ module.exports = function createX11() {
           rgba[i * 4 + 3] = a;
         }
         out.shape = { w: c.width, h: c.height, hx: c.xhot, hy: c.yhot, rgba };
+        let name = '';
+        try { name = c.name ? koffi.decode(c.name, 'char', -1) : ''; } catch { /* unnamed */ }
+        const css = KIND.get(name);
+        if (css) out.shape = { css }; // named: viewers draw their own
       }
       XFree(p);
       return out;
     },
-    close() { XCloseDisplay(dpy); },
+    close() { if (curDpy !== dpy) XCloseDisplay(curDpy); XCloseDisplay(dpy); },
   };
 };

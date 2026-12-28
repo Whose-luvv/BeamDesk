@@ -52,7 +52,7 @@ for (const a of document.querySelectorAll('.get')) {
   const size = document.createElement('small'); size.textContent = `${Math.max(0.1, f.size / 1e6).toFixed(f.size < 1e7 ? 1 : 0)} MB`; a.append(size);
 }
 const server = location.port || location.protocol === 'http:' ? location.origin : location.host;
-const deb = files.ubuntu?.name || 'beamdesk_1.3.0_amd64.deb';
+const deb = files.ubuntu?.name || 'beamdesk_1.3.1_amd64.deb';
 const get = `wget -O /tmp/${deb} ${location.origin}/downloads/${deb}`;
 const install = `sudo apt install -y /tmp/${deb}`;
 const start = `(setsid beamdesk --server=${server} >/dev/null 2>&1 &)`;
