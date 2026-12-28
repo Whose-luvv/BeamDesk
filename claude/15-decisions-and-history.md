@@ -60,9 +60,20 @@
 | 2026-12-23 | `aab3366` | 1.0.5: always reachable (comes back after quit, kill, crash, upgrade), reachable after a restart on Ubuntu (automatic login + lock), online/offline dots; installers rebuilt |
 | 2026-12-23 | `aa33dfa` | 1.1.0: sign-in and lock screen (Windows service, Ubuntu login-screen service), phone app home; installers rebuilt |
 | 2026-12-28 | `9d25161` | 1.1.1 (Android only): viewer full screen with a pull-down toolbar drawer (the app hides the system bars; iPhone gets the drawer too), Disconnect from the phone app returns to its home; desktop installers stay 1.1.0 |
-| 2026-12-28 | (this commit) | 1.2.0: update pop-up with one-tap update on Windows, Ubuntu and Android; the window shows the kept ID and server while the service starts and serves viewers itself if the service does not answer for 25 s; installers rebuilt |
+| 2026-12-28 | `48f614a` | 1.2.0: update pop-up with one-tap update on Windows, Ubuntu and Android; the window shows the kept ID and server while the service starts and serves viewers itself if the service does not answer for 25 s; installers rebuilt |
+| 2026-12-28 | (this commit) | 1.2.1: Windows Koffi mismatch fixed (service link, input), no busy cursor, Android one-tap update through the installer session; installers rebuilt |
 
 ## Problems found during development (and fixed)
+
+- Windows 1.1.0–1.2.0: `dist:win` installed the newest Koffi native module
+  (3.5.1) next to Koffi 3.5.0, so Koffi refused to load. The service's host
+  could not tell who was signed in, its link file gave them no access, and the
+  window showed no ID and asked for a server; input failed too → native module
+  pinned to Koffi's version, test added.
+- Windows: a busy cursor next to the pointer: the keep-alive task started
+  BeamDesk every minute and the host ran `icacls` every few seconds when
+  writing the link failed → no task with the service, link file written
+  through the Windows API, `STARTF_FORCEOFFFEEDBACK` in the service.
 
 - The window lost the host's first messages (settings, state) when they
   arrived together with the welcome → listener set before any can arrive,

@@ -31,11 +31,13 @@ function command() {
 }
 
 /** Switches starting at login on or off. */
-function setAutostart(on) {
+// keepAlive: false where the BeamDesk Windows service already keeps this
+// computer reachable; then no task starts BeamDesk every few minutes.
+function setAutostart(on, { keepAlive = true } = {}) {
   if (process.platform !== 'linux') {
     if (!app.isPackaged) return;
     app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
-    if (process.platform === 'win32') windowsTask(on);
+    if (process.platform === 'win32') windowsTask(on && keepAlive);
     return;
   }
   if (!hasSystemd()) {
@@ -78,9 +80,10 @@ function stopService() {
   try { execFile('systemctl', ['--user', '--no-block', 'stop', UNIT], { timeout: 8000 }, () => {}); } catch { /* exiting anyway */ }
 }
 
-// Windows: a task in the user's own scheduler that starts BeamDesk at
-// sign-in and checks every minute. A second copy exits at once (single
-// instance), so the check costs a fraction of a second. No admin rights.
+// Windows without the BeamDesk service: a task in the user's own scheduler
+// that starts BeamDesk at sign-in and checks every 5 minutes. A second copy
+// exits at once (single instance), but Windows shows its busy cursor while it
+// starts, so not more often. No admin rights.
 function windowsTask(on) {
   const schtasks = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe');
   if (!on) { try { execFileSync(schtasks, ['/Delete', '/TN', TASK, '/F'], { timeout: 15000, stdio: 'ignore', windowsHide: true }); } catch { /* not there */ } return; }
@@ -95,7 +98,7 @@ function taskXml(exe, user) {
   <RegistrationInfo><Description>Starts BeamDesk again if it was closed, so this computer stays reachable. Turn off "Always reachable" in BeamDesk to remove it.</Description></RegistrationInfo>
   <Triggers>
     <LogonTrigger><Enabled>true</Enabled><UserId>${xmlText(user)}</UserId></LogonTrigger>
-    <TimeTrigger><Repetition><Interval>PT1M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2020-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger>
+    <TimeTrigger><Repetition><Interval>PT5M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2020-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger>
   </Triggers>
   <Principals><Principal id="Author"><UserId>${xmlText(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>

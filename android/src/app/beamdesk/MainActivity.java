@@ -7,7 +7,9 @@ import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
@@ -24,8 +26,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
+    current = this;
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     web = new WebView(this);
     web.setBackgroundColor(0xff101211);
@@ -97,6 +98,14 @@ public class MainActivity extends Activity {
   @Override public void onWindowFocusChanged(boolean focus) {
     super.onWindowFocusChanged(focus);
     if (focus && full) immersive(true); // after a dialog or coming back to the app
+  }
+  // The page that asked for an update hears how it went.
+  private static MainActivity current;
+  static void updateDone(String error) {
+    final MainActivity a = current;
+    if (a == null) return;
+    final String js = "window.beamdeskUpdateDone && window.beamdeskUpdateDone(" + org.json.JSONObject.quote(error) + ")";
+    a.runOnUiThread(new Runnable() { @Override public void run() { a.web.evaluateJavascript(js, null); } });
   }
   private void goHome() { immersive(false); web.loadUrl(base + "/app.html"); }
 
@@ -155,7 +164,7 @@ public class MainActivity extends Activity {
       @Override public void onReceiveValue(String handled) { if (!"true".equals(handled)) finish(); }
     });
   }
-  @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { if (current == this) current = null; web.destroy(); super.onDestroy(); }
 
   /** Called from the page; runs on a background thread. */
   private class Bridge {
@@ -168,30 +177,41 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String server() { return base; }
     @JavascriptInterface public void changeServer() { runOnUiThread(new Runnable() { @Override public void run() { askServer(null); } }); }
     @JavascriptInterface public void fullscreen(final boolean on) { runOnUiThread(new Runnable() { @Override public void run() { immersive(on); } }); }
-    /** "Update now": downloads downloads/<name> from this app's server, checks
-     *  its SHA-256 and hands it to Android's installer, which asks the user.
-     *  The page hears back through window.beamdeskUpdateDone(error or ''). */
+    /** "Update now": downloads downloads/<name> from this app's server into
+     *  an install session, checks its SHA-256 and installs it over this app.
+     *  Android confirms the first time; from then on (Android 12+) it updates
+     *  without asking, and UpdateReceiver opens the new version. The page
+     *  hears back through window.beamdeskUpdateDone(error or ''). */
     @JavascriptInterface public void installUpdate(final String name, final String sha256) {
       new Thread(new Runnable() { @Override public void run() {
-        String error = "";
+        PackageInstaller.Session session = null;
         try {
           if (!name.matches("beamdesk_[0-9.]+\\.apk")) throw new Exception("Not a BeamDesk update.");
           HttpURLConnection c = (HttpURLConnection) new URL(base + "/downloads/" + name).openConnection();
           c.setConnectTimeout(15000); c.setReadTimeout(30000);
           if (c.getResponseCode() != 200) throw new Exception("The download failed (" + c.getResponseCode() + ").");
-          File f = UpdateProvider.file(MainActivity.this);
+          PackageInstaller installer = getPackageManager().getPackageInstaller();
+          PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+          params.setAppPackageName(getPackageName());
+          // Android 12+: no confirmation when BeamDesk installed the version before (USER_ACTION_NOT_REQUIRED).
+          try { params.getClass().getMethod("setRequireUserAction", int.class).invoke(params, 2); } catch (Exception e) { /* older Android */ }
+          int id = installer.createSession(params);
+          session = installer.openSession(id);
           MessageDigest md = MessageDigest.getInstance("SHA-256");
-          InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f);
-          try { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { md.update(b, 0, n); out.write(b, 0, n); } } finally { in.close(); out.close(); }
+          InputStream in = c.getInputStream(); OutputStream out = session.openWrite("beamdesk.apk", 0, -1);
+          try { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { md.update(b, 0, n); out.write(b, 0, n); } session.fsync(out); } finally { in.close(); out.close(); }
           StringBuilder hex = new StringBuilder(); for (byte x : md.digest()) hex.append(String.format("%02x", x));
-          if (!hex.toString().equalsIgnoreCase(sha256)) { f.delete(); throw new Exception("The download was damaged. Try again."); }
-          Uri uri = Uri.parse("content://" + UpdateProvider.AUTHORITY + "/" + UpdateProvider.NAME);
-          Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-          startActivity(i);
-        } catch (Exception e) { error = e.getMessage() == null ? "The update failed." : e.getMessage(); }
-        final String js = "window.beamdeskUpdateDone && window.beamdeskUpdateDone(" + org.json.JSONObject.quote(error) + ")";
-        runOnUiThread(new Runnable() { @Override public void run() { web.evaluateJavascript(js, null); } });
+          if (!hex.toString().equalsIgnoreCase(sha256)) throw new Exception("The download was damaged. Try again.");
+          Intent status = new Intent(MainActivity.this, UpdateReceiver.class).setAction(UpdateReceiver.STATUS);
+          // FLAG_MUTABLE (Android 12+): the installer adds the result to it.
+          PendingIntent p = PendingIntent.getBroadcast(MainActivity.this, id, status, PendingIntent.FLAG_UPDATE_CURRENT | 0x02000000);
+          session.commit(p.getIntentSender());
+          session.close(); session = null;
+          updateDone("");
+        } catch (Exception e) {
+          if (session != null) session.abandon();
+          updateDone(e.getMessage() == null ? "The update failed." : e.getMessage());
+        }
       } }).start();
     }
     @JavascriptInterface public String version() {

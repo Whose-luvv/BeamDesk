@@ -92,6 +92,7 @@ static HANDLE launch(DWORD session, HANDLE *job_out) {
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit, sizeof limit);
   }
   si.lpDesktop = desktop;
+  si.dwFlags = STARTF_FORCEOFFFEEDBACK; // no busy cursor next to the pointer while it starts
   swprintf(cmd, sizeof cmd / sizeof cmd[0], L"\"%ls\" --system-host --no-sandbox", app);
   if (!CreateProcessAsUserW(token, app, cmd, NULL, NULL, FALSE,
                             CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_SUSPENDED, env, NULL, &si, &pi)) {

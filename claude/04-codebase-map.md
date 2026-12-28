@@ -93,7 +93,7 @@ where the weight is.
 | File | Purpose |
 | --- | --- |
 | `AndroidManifest.xml` | Package `app.beamdesk`, Android 10+ (minSdk 29), internet permission |
-| `src/app/beamdesk/UpdateProvider.java` | Lends the downloaded update APK to Android's installer |
+| `src/app/beamdesk/UpdateReceiver.java` | Result of an in-app update (asks Android to confirm when needed) and reopening BeamDesk after it |
 | `src/app/beamdesk/MainActivity.java` | WebView that opens `<server>/viewer.html`; asks for the server address if it cannot connect; file chooser; back button |
 | `res/values/styles.xml` | Theme |
 | `Dockerfile` | Android SDK build tools image |

@@ -71,9 +71,12 @@ BeamDesk" window that Escape or Back does not close. "Update now":
 - **Ubuntu** (installed from the `.deb` under `/opt/BeamDesk`): downloads and
   checks the `.deb`, installs it with `pkexec apt-get install`; the package
   restarts BeamDesk.
-- **Android 1.2.0+:** the bridge's `installUpdate(name, sha256)` downloads
-  and checks the APK and opens Android's installer through
-  `UpdateProvider` (`REQUEST_INSTALL_PACKAGES`). Older apps save the APK to
+- **Android 1.2.1+:** the bridge's `installUpdate(name, sha256)` streams the
+  APK into a `PackageInstaller` session, checks it and commits. Android asks
+  once; on Android 12+ later updates need no confirmation, as BeamDesk is then
+  the installer of record (`setRequireUserAction`,
+  `UPDATE_PACKAGES_WITHOUT_USER_ACTION`). `UpdateReceiver` opens the new
+  version (`MY_PACKAGE_REPLACED`), where Android allows it. Older apps save the APK to
   Downloads through the file bridge, to open from there.
 
 Apps before 1.2.0 (desktop) have no updater: they need one manual install.
@@ -81,6 +84,12 @@ So a release is only offered once its installer is in `downloads/` (or the
 GitHub release) and its name carries the version, as `npm run dist:*` makes it.
 Testing: `BEAMDESK_UPDATE_TEST=1` checks from an unpacked app and
 `BEAMDESK_UPDATE_DRYRUN=1` stops after the download and checksum.
+
+**Windows build:** Koffi's JavaScript and its native module
+(`@koromix/koffi-win32-x64`) must be the same version, or Koffi refuses to
+load ("Mismatched native Koffi modules") and Windows input and the service
+break. `dist:win` installs the native module at Koffi's own version, and a
+test checks it before every commit.
 
 ## Version history
 
@@ -94,4 +103,5 @@ Testing: `BEAMDESK_UPDATE_TEST=1` checks from an unpacked app and
 | 1.0.5 | Always reachable: back by itself after quit, kill or crash (systemd `Restart=always`, relaunch, Windows keep-alive task); `.deb` upgrade restarts it; "Reachable after a restart too" on Ubuntu (automatic login + lock); green/red online dots for saved computers |
 | 1.1.0 | Sign-in and lock screen: Windows service (per-machine installer, UAC once), Ubuntu login-screen service (optional); BeamDesk window as the host's face; phone app home (computers, settings, Android saved passwords) |
 | 1.1.1 | Android only: full screen with a pull-down toolbar drawer, Disconnect returns to the app home |
-| 1.2.0 | "Update BeamDesk" pop-up with one-tap update (Windows, Ubuntu, Android); the window never asks for a server while the service starts, and serves viewers itself if the service does not answer (current installers) |
+| 1.2.0 | "Update BeamDesk" pop-up with one-tap update (Windows, Ubuntu, Android); the window never asks for a server while the service starts, and serves viewers itself if the service does not answer |
+| 1.2.1 | Windows fixed: Koffi's native module matched again (input, the service's link and the sign-in screen work); no busy cursor (no keep-alive task with the service, no `icacls`, service starts the host without launch feedback); Android updates install through Android's installer session and BeamDesk opens again (current installers) |

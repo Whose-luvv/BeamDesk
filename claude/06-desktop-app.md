@@ -43,10 +43,15 @@ which asks first) is the only way to stop it.
   `.desktop` on Linux) with `--hidden`; quitting relaunches a hidden copy
   (`will-quit` in `main.js`, not while the session ends).
 - **Windows also:** a Task Scheduler task "BeamDesk keep reachable" in the
-  user's own scheduler (no admin): at sign-in and every minute, also on
-  battery, no time limit. Brings it back within a minute after End task. A
-  second copy exits at once (single instance). The uninstaller removes it
+  user's own scheduler (no admin), only while the BeamDesk Windows service
+  is not installed (it keeps the computer reachable itself): at sign-in and
+  every 5 minutes, also on battery, no time limit. A second copy exits at once
+  (single instance), but Windows shows the busy cursor while any program
+  starts, so not more often. The uninstaller removes it
   (`build/installer.nsh`).
+- Nothing on Windows may start programs every few seconds (busy cursor next
+  to the pointer): the service starts the host with `STARTF_FORCEOFFFEEDBACK`,
+  and the host writes its link file through the Windows API, not `icacls`.
 - A test profile (`BEAMDESK_PROFILE`) gets its own unit name
   `beamdesk-<hash>.service` with its profile and display in `Environment=`,
   so tests never touch the real unit. `--no-sandbox` is kept in the unit when
@@ -101,8 +106,9 @@ How it fits together (`app/main.js`: `SYSTEM_HOST`, `FRONTEND`):
   the same `index.html`/`home.js` runs hidden and reports password, sessions,
   chat and questions (`publish()`), and takes orders (`onCommand`).
 - **Link** (`app/link.js`): WebSocket on 127.0.0.1 with a random secret in a
-  file only the signed-in person can read (Windows: `link.json` with an ACL
-  for that user; Linux: `/run/beamdesk/link-<uid>.json`, mode 400, owned by
+  file only the signed-in person can read (Windows: `link.json`, created with
+  a DACL for SYSTEM, administrators and the signed-in person's SID from
+  `WTSQueryUserToken`; Linux: `/run/beamdesk/link-<uid>.json`, mode 400, owned by
   them, in a root-only folder). One window at a time.
 - **Window** (FRONTEND, chosen at start when the service is installed and not
   disabled): shows the host's ID, password, sessions and "ask before

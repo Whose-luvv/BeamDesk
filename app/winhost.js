@@ -52,43 +52,65 @@ let win32 = null;
 function api() {
   if (win32) return win32;
   const koffi = require('koffi');
-  const kernel32 = koffi.load('kernel32.dll'); const wtsapi = koffi.load('wtsapi32.dll');
+  const kernel32 = koffi.load('kernel32.dll'); const wtsapi = koffi.load('wtsapi32.dll'); const advapi = koffi.load('advapi32.dll');
+  const SA = koffi.struct('BEAMDESK_SECURITY_ATTRIBUTES', { nLength: 'uint32', lpSecurityDescriptor: 'void *', bInheritHandle: 'int' });
   win32 = {
-    koffi,
+    koffi, SA,
     ProcessIdToSessionId: kernel32.func('int __stdcall ProcessIdToSessionId(uint32 pid, _Out_ uint32 *session)'),
     GetCurrentProcessId: kernel32.func('uint32 __stdcall GetCurrentProcessId()'),
-    WTSQuerySessionInformationW: wtsapi.func('int __stdcall WTSQuerySessionInformationW(void *server, uint32 session, int info, _Out_ void **buffer, _Out_ uint32 *bytes)'),
-    WTSFreeMemory: wtsapi.func('void __stdcall WTSFreeMemory(void *memory)'),
+    WTSQueryUserToken: wtsapi.func('int __stdcall WTSQueryUserToken(uint32 session, _Out_ void **token)'),
+    GetTokenInformation: advapi.func('int __stdcall GetTokenInformation(void *token, int cls, _Out_ uint8_t *info, uint32 length, _Out_ uint32 *needed)'),
+    ConvertSidToStringSidW: advapi.func('int __stdcall ConvertSidToStringSidW(void *sid, _Out_ void **text)'),
+    ConvertSDDL: advapi.func('int __stdcall ConvertStringSecurityDescriptorToSecurityDescriptorW(const char16_t *sddl, uint32 revision, _Out_ void **sd, void *size)'),
+    CreateFileW: kernel32.func('void * __stdcall CreateFileW(const char16_t *name, uint32 access, uint32 share, BEAMDESK_SECURITY_ATTRIBUTES *sa, uint32 disposition, uint32 flags, void *template)'),
+    WriteFile: kernel32.func('int __stdcall WriteFile(void *file, const uint8_t *data, uint32 length, _Out_ uint32 *written, void *overlapped)'),
+    CloseHandle: kernel32.func('int __stdcall CloseHandle(void *handle)'),
+    LocalFree: kernel32.func('void * __stdcall LocalFree(void *memory)'),
+    GetLastError: kernel32.func('uint32 __stdcall GetLastError()'),
   };
   return win32;
 }
-function sessionText(session, info) {
-  const w = api(); const buf = [null]; const bytes = [0];
-  if (!w.WTSQuerySessionInformationW(null, session, info, buf, bytes) || !buf[0]) return '';
-  try { return w.koffi.decode.string16(buf[0]); } finally { w.WTSFreeMemory(buf[0]); }
-}
-/** Who is signed in on this host's session: 'DOMAIN\\name', or '' at the sign-in screen. */
+/** Who is signed in on this host's session, as their SID ('S-1-5-21-...'),
+ *  or '' at the sign-in screen. Locked counts as signed in. */
 function consoleUser() {
   const w = api(); const s = [0];
   if (!w.ProcessIdToSessionId(w.GetCurrentProcessId(), s)) return '';
-  const user = sessionText(s[0], 5); // WTSUserName
-  if (!user) return '';
-  const domain = sessionText(s[0], 7); // WTSDomainName
-  return domain ? `${domain}\\${user}` : user;
+  const token = [null];
+  if (!w.WTSQueryUserToken(s[0], token) || !token[0]) return ''; // nobody signed in
+  try {
+    const buf = Buffer.alloc(256); const needed = [0];
+    if (!w.GetTokenInformation(token[0], 1 /* TokenUser */, buf, buf.length, needed)) return '';
+    const sid = w.koffi.decode(buf, 'void *'); // TOKEN_USER.User.Sid
+    const text = [null];
+    if (!w.ConvertSidToStringSidW(sid, text) || !text[0]) return '';
+    try { return w.koffi.decode.string16(text[0]); } finally { w.LocalFree(text[0]); }
+  } finally { w.CloseHandle(token[0]); }
 }
 
-/** Writes link.json readable only by SYSTEM, administrators and `user`.
- *  The folder is closed to normal users (installer), so nobody can plant a
- *  link there; the file is written fresh and its rights set before it gets
- *  its final name. */
+/** Writes link.json readable only by SYSTEM, administrators and the person
+ *  with SID `user`. The folder is closed to normal users (installer), so
+ *  nobody can plant a link there; the file is created with its rights already
+ *  set (no icacls: starting programs every few seconds shows the busy cursor)
+ *  and then gets its final name. */
 function writeLink(link, user) {
+  if (user && !/^S-1-[0-9-]+$/.test(user)) throw new Error(`Not a SID: ${user}`);
   fs.mkdirSync(DATA, { recursive: true });
+  const w = api();
   const tmp = `${LINK_FILE}.${process.pid}.tmp`;
   fs.rmSync(tmp, { force: true });
-  fs.writeFileSync(tmp, JSON.stringify(link), { flag: 'wx' });
-  const grant = ['/inheritance:r', '/grant:r', '*S-1-5-18:F', '/grant:r', '*S-1-5-32-544:F'];
-  if (user) grant.push('/grant:r', `${user}:R`);
-  execFileSync(sys32('icacls.exe'), [tmp, ...grant], { timeout: 15000, windowsHide: true, stdio: 'ignore' });
+  const sddl = `D:P(A;;FA;;;SY)(A;;FA;;;BA)${user ? `(A;;FR;;;${user})` : ''}`;
+  const sd = [null];
+  if (!w.ConvertSDDL(sddl, 1, sd, null) || !sd[0]) throw new Error(`Security descriptor: error ${w.GetLastError()}`);
+  try {
+    const sa = { nLength: w.koffi.sizeof(w.SA), lpSecurityDescriptor: sd[0], bInheritHandle: 0 };
+    // GENERIC_WRITE, no sharing, CREATE_NEW, FILE_ATTRIBUTE_NORMAL
+    const h = w.CreateFileW(tmp, 0x40000000, 0, sa, 1, 0x80, null);
+    if (!h || w.koffi.address(h) === 0xFFFFFFFFFFFFFFFFn) throw new Error(`Link file: error ${w.GetLastError()}`);
+    try {
+      const data = Buffer.from(JSON.stringify(link)); const written = [0];
+      if (!w.WriteFile(h, data, data.length, written, null) || written[0] !== data.length) throw new Error(`Link file write: error ${w.GetLastError()}`);
+    } finally { w.CloseHandle(h); }
+  } finally { w.LocalFree(sd[0]); }
   fs.renameSync(tmp, LINK_FILE);
 }
 

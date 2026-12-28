@@ -80,7 +80,7 @@ test('Windows: the keep-alive task starts BeamDesk at sign-in and every minute, 
   const x = taskXml('C:\\Users\\A & B\\AppData\\Local\\Programs\\BeamDesk\\BeamDesk.exe', 'PC\\a<b');
   assert.ok(x.includes('<Command>C:\\Users\\A &amp; B\\AppData\\Local\\Programs\\BeamDesk\\BeamDesk.exe</Command><Arguments>--hidden</Arguments>'));
   assert.ok(x.includes('<UserId>PC\\a&lt;b</UserId>'));
-  for (const s of ['<LogonTrigger>', '<Interval>PT1M</Interval>', '<DisallowStartIfOnBatteries>false', '<StopIfGoingOnBatteries>false', '<ExecutionTimeLimit>PT0S', '<LogonType>InteractiveToken', '<RunLevel>LeastPrivilege', '<MultipleInstancesPolicy>IgnoreNew']) assert.ok(x.includes(s), s);
+  for (const s of ['<LogonTrigger>', '<Interval>PT5M</Interval>', '<DisallowStartIfOnBatteries>false', '<StopIfGoingOnBatteries>false', '<ExecutionTimeLimit>PT0S', '<LogonType>InteractiveToken', '<RunLevel>LeastPrivilege', '<MultipleInstancesPolicy>IgnoreNew']) assert.ok(x.includes(s), s);
   // Task Scheduler wants a trigger's parts in this order.
   assert.match(x, /<TimeTrigger><Repetition>.*<\/Repetition><StartBoundary>.*<\/StartBoundary><Enabled>true<\/Enabled><\/TimeTrigger>/);
 });

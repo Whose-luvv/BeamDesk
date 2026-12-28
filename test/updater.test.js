@@ -41,3 +41,15 @@ test('installs only what matches its checksum', async (t) => {
   assert.deepStrictEqual(fs.readFileSync(file), bytes); assert.strictEqual(seen.at(-1), 1);
   await assert.rejects(updater.download({ ...good, sha256: 'c'.repeat(64) }, () => {}, listing({ __bytes: bytes })), /damaged/);
 });
+
+// Koffi refuses to run when its JavaScript and native parts differ ("Mismatched
+// native Koffi modules"): on Windows that broke input and the service's link.
+test('Koffi native modules match Koffi itself', () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const nm = path.join(__dirname, '..', 'node_modules');
+  const want = JSON.parse(fs.readFileSync(path.join(nm, 'koffi', 'package.json'), 'utf8')).version;
+  const dir = path.join(nm, '@koromix');
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.startsWith('koffi-')) : []) {
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, name, 'package.json'), 'utf8')).version, want, name);
+  }
+});

@@ -1,7 +1,7 @@
 {
   "name": "beamdesk",
   "productName": "BeamDesk",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Low-latency, self-hosted remote desktop",
   "author": "BeamDesk",
   "license": "MIT",
@@ -12,7 +12,7 @@
     "server": "node server/index.js",
     "test": "node --test test/*.test.js",
     "dist:linux": "npm run build:native && electron-builder --linux deb",
-    "dist:win": "npm i --no-save --force @koromix/koffi-win32-x64 && electron-builder --win nsis --x64",
+    "dist:win": "npm i --no-save --force @koromix/koffi-win32-x64@$(node -p \"require('./node_modules/koffi/package.json').version\") && electron-builder --win nsis --x64",
     "dist:mac": "electron-builder --mac dmg",
     "build:native": "gcc -O3 -shared -fPIC -o app/capture/convert-$(node -p process.arch).so app/capture/convert.c",
     "dist:android": "android/build.sh"

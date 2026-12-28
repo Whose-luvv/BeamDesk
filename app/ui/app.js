@@ -123,8 +123,9 @@ function updateFailed(error) {
 }
 window.beamdeskUpdateDone = (error) => {
   if (error) { updateFailed(error); return; }
-  $('update-go').disabled = false; $('update-go').textContent = 'Install';
-  $('update-note').textContent = 'Tap Install when Android asks. The first time, Android may ask you to allow BeamDesk to install apps: allow it, then come back and tap Install.';
+  // Android installs it now (confirming once, the first time) and BeamDesk opens again.
+  $('update-go').textContent = 'Installing…';
+  $('update-note').textContent = 'BeamDesk closes for a moment and opens again in the new version. If Android asks, tap Update.';
 };
 async function startUpdate(file) {
   $('update-error').hidden = true; $('update-go').disabled = true; $('update-go').textContent = 'Downloading…';
@@ -141,7 +142,7 @@ async function startUpdate(file) {
     }
     android.close(h, true);
     $('update-go').disabled = false; $('update-go').textContent = 'Saved to Downloads';
-    $('update-note').textContent = `Open ${file.name} from your Downloads (or the Files app) and tap Install. Your computers and passwords stay.`;
+    $('update-note').textContent = `This older app cannot install by itself: open ${file.name} from your Downloads (or the notification) and tap Install, once. From then on, updates take one tap.`;
   } catch {
     $('update-go').disabled = false; $('update-go').textContent = 'Try again';
     $('update-note').textContent = `Download ${location.origin}/downloads/${file.name} in your browser and open it to install.`;

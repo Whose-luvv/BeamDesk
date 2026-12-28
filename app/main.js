@@ -347,7 +347,7 @@ async function applyConfig(patch) {
     if (!(await syshost.setService(true))) { relaunch(); return publicConfig(); }
   }
   config.set(p);
-  if ('startAtLogin' in p) { service.setAutostart(config.data.startAtLogin); updateTray(); }
+  if ('startAtLogin' in p) { service.setAutostart(config.data.startAtLogin, { keepAlive: !SERVICE_ON }); updateTray(); }
   if ('embeddedServer' in p || 'embeddedPort' in p) await applyEmbeddedServer();
   pushConfig();
   return publicConfig();
@@ -390,7 +390,10 @@ async function startSystemHost() {
     let now = '';
     try { now = syshost.consoleUser(); } catch (e) { console.error('Console user:', e.message); }
     if (now === user && Date.now() - written < 30_000) return;
-    try { syshost.writeLink({ port: srv.port, secret, pid: process.pid }, now); user = now; written = Date.now(); } catch (e) { console.error('Link file:', e.message); }
+    // Written again every 30 s, or at once when someone else signs in; after
+    // a failure too, not every 3 s.
+    try { syshost.writeLink({ port: srv.port, secret, pid: process.pid }, now); } catch (e) { console.error('Link file:', e.message); }
+    user = now; written = Date.now();
   };
   publish();
   setInterval(publish, 3000);
@@ -505,7 +508,7 @@ async function start() {
   config = new Config(path.join(app.getPath('userData'), 'beamdesk.json'), safeStorage);
   const server = serverArg(process.argv) || config.data.server || defaults.server;
   if (server !== config.data.server) config.set({ server });
-  if (!SYSTEM_HOST && app.isPackaged && (config.data.startAtLogin || FRONTEND)) { try { service.setAutostart(true); } catch (e) { console.error('Autostart:', e.message); } }
+  if (!SYSTEM_HOST && app.isPackaged && (config.data.startAtLogin || FRONTEND)) { try { service.setAutostart(true, { keepAlive: !SERVICE_ON }); } catch (e) { console.error('Autostart:', e.message); } }
   if (config.data.startAtLogin && service.handOver()) { app.exit(0); return; }
   const show = !SYSTEM_HOST && (service.takeMarker() || !HIDDEN);
   if (process.env.BEAMDESK_SERVER) config.data.server = process.env.BEAMDESK_SERVER;
