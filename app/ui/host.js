@@ -151,7 +151,11 @@ class HostSession {
   }
 
   async onMessage(m) {
-    if (!this.authed) { if (m.t === 'auth') await this.authenticate(m); return; }
+    if (!this.authed) {
+      if (m.t === 'auth') await this.authenticate(m);
+      else if (m.t === 'code') this.onCode?.(String(m.code || '').slice(0, 20));
+      return;
+    }
     const ok = this.allowed;
     switch (m.t) {
       case 'ping':
@@ -177,6 +181,24 @@ class HostSession {
     }
   }
 
+  /** Asks the viewer for a two-factor code until one is right; false when
+   *  the session ended or too many were wrong. */
+  async askCode() {
+    const { lockout } = this.host;
+    let why = '';
+    for (;;) {
+      if (lockout.remaining()) { this.send({ t: 'code-fail', locked: lockout.remaining() }); return false; }
+      this.send(why ? { t: 'code-fail', locked: 0, why } : { t: 'need-code', locked: 0 });
+      const code = await new Promise((resolve) => { this.onCode = resolve; this.codeClosed = () => resolve(null); });
+      this.onCode = null;
+      if (code === null || this.closed) return false;
+      const r = await native.checkCode(code);
+      if (r === 'ok' || r === true) return true;
+      why = r === 'used' ? 'used' : 'wrong';
+      if (why === 'wrong') lockout.fail(); // a code seen in use is no guess
+    }
+  }
+
   async authenticate(m) {
     if (this.checking) return;
     this.checking = true;
@@ -189,8 +211,11 @@ class HostSession {
       if (cfg.accessKey) keys.push(Uint8Array.from(cfg.accessKey.match(/../g), (h) => parseInt(h, 16)));
       const key = keys.find((k) => sameProof(proof(k, 'viewer', ctx), m.proof));
       if (!key) { lockout.fail(); return refuse(); }
-      lockout.success();
       this.name = String(m.name || 'Someone').slice(0, 60);
+      // Two-factor authentication: a code from the authenticator app (or a
+      // backup code) too. Wrong codes count like wrong passwords.
+      if (cfg.twoFactor && !(await this.askCode())) return;
+      lockout.success();
       if (cfg.askBeforeConnect) {
         clearTimeout(this.authTimer);
         this.send({ t: 'waiting' });
@@ -306,7 +331,7 @@ class HostSession {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.authTimer); clearTimeout(this.lost);
-    this.answer?.(false);
+    this.answer?.(false); this.codeClosed?.();
     this.send({ t: 'bye', reason });
     native.input('release');
     const wasAuthed = this.authed; this.authed = false;

@@ -57,9 +57,16 @@ drops dead ones.
 host   → hello      {v:1, salt, nonce, locked}          locked = ms of lockout left
 viewer → auth       {nonce, proof, name, links, relay}   proof = HMAC(key, 'viewer', ctx)
 host   → auth-fail  {nonce, locked}                      wrong password: new nonce, try again
+host   → need-code  {locked:0}                           password right; two-factor code needed (setting on)
+viewer → code       {code}                               6 digits from the authenticator app, or a backup code
+host   → code-fail  {locked, why}                        why 'wrong' (counts for the lockout) or 'used' (seen before)
 host   → waiting    {}                                   host must accept first (setting "ask before connect")
 host   → welcome    {proof, name, platform, allowed, inputError, displays, cursor}
 ```
+
+The code travels inside the DTLS-encrypted channel whose fingerprints the
+password proof is bound to. Viewers before 1.3.0 do not know `need-code` and
+wait until the host gives up (3 minutes).
 
 `key = scrypt(password NFKC, salt, N=2^15, r=8, p=1, 32 bytes)`.
 `ctx = nonceH | nonceV | fingerprints(host SDP) | fingerprints(viewer SDP)`.

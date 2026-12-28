@@ -17,6 +17,7 @@ const defaults = require('./defaults.json');
 const link = require('./link');
 const syshost = require('./syshost');
 const updater = require('./updater');
+const totp = require('./totp');
 
 if (process.env.BEAMDESK_PROFILE) app.setPath('userData', path.resolve(process.env.BEAMDESK_PROFILE));
 
@@ -103,9 +104,9 @@ function localAddresses() {
 }
 function publicConfig() {
   if (FRONTEND) return faceConfig();
-  const { accessKey, devices, ...rest } = config.data;
+  const { accessKey, devices, totpSecret, backupCodes, totpUsed, ...rest } = config.data;
   return {
-    ...rest,
+    ...rest, ...twoFactorState(),
     name: rest.name || os.hostname(),
     accessKey: config.unseal(accessKey),
     devices: devices.map(({ password, ...d }) => ({ ...d, hasPassword: !!password })),
@@ -125,7 +126,7 @@ function faceConfig() {
   // never an empty server.
   const own = Object.fromEntries(IDENTITY.map((k) => [k, config.data[k]]));
   return {
-    ...(machine || { ...own, name: own.name || os.hostname() }),
+    ...(machine || { ...own, ...twoFactorState(), name: own.name || os.hostname() }),
     devices: config.data.devices.map(({ password, ...d }) => ({ ...d, hasPassword: !!password })),
     frontend: true, linkUp: !!peer?.open, startAtLogin: true, loginScreen: true,
     autoSignIn: null, embeddedRunning: !!machine?.embeddedRunning, platform: process.platform, version: app.getVersion(),
@@ -266,6 +267,13 @@ const handleViewer = (name, fn) => ipcMain.handle(name, (e, ...a) => {
 
 function setupIpc() {
   handleMain('config:get', publicConfig);
+  handleMain('2fa', (op, arg) => {
+    if (!['start', 'enable', 'backup', 'disable'].includes(op)) throw new Error('Not allowed');
+    if (!FRONTEND) return twoFactor(op, arg);
+    if (!peer?.open) throw new Error('The BeamDesk service is not running.');
+    return peer.call('2fa', op, arg);
+  });
+  handleMain('2fa:check', (code) => checkCode(String(code || '').slice(0, 20)));
   handleMain('update:get', () => update);
   handleMain('update:install', () => installUpdate());
   handleMain('config:set', (patch) => (FRONTEND ? faceSet(patch) : applyConfig(patch)));
@@ -364,6 +372,10 @@ async function startSystemHost() {
   const secret = link.newSecret();
   const handlers = {
     'config:get': () => publicConfig(),
+    // The window sets up two-factor authentication here, and keeps a copy of
+    // it for when it has to stand in for this host.
+    '2fa': (op, arg) => twoFactor(op, arg),
+    '2fa:secrets': () => twoFactorSecrets(),
     'config:set': (p) => applyConfig(p),
     command: (cmd) => { mainWindow?.webContents.send('command', cmd); },
     state: () => mirror,
@@ -379,6 +391,7 @@ async function startSystemHost() {
       if (!config.data.adopted && id && typeof id.token === 'string') {
         const take = Object.fromEntries(IDENTITY.filter((k) => k in id).map((k) => [k, id[k]]));
         config.set({ ...take, accessKey: config.seal(id.accessKey || null), adopted: true });
+        if (typeof id.totpSecret === 'string' && id.totpSecret) config.set({ totpSecret: config.seal(id.totpSecret), backupCodes: Array.isArray(id.backupCodes) ? id.backupCodes.filter((h) => /^[0-9a-f]{64}$/.test(h)) : [] });
         mainWindow?.reload();
       }
       p.event('config', publicConfig());
@@ -412,9 +425,9 @@ async function followHost() {
     let why = l ? '' : 'it has not said where to find it yet';
     if (l) {
       try {
-        const identity = { ...Object.fromEntries(IDENTITY.map((k) => [k, config.data[k]])), accessKey: config.unseal(config.data.accessKey) };
+        const identity = { ...Object.fromEntries(IDENTITY.map((k) => [k, config.data[k]])), accessKey: config.unseal(config.data.accessKey), ...twoFactorSecrets() };
         const onEvent = (name, data) => {
-          if (name === 'config') { machine = data; keepIdentity(); pushConfig(); }
+          if (name === 'config') { machine = data; keepIdentity(); pushConfig(); keepTwoFactor(); }
           else if (name === 'state') { remoteState = data || {}; mainWindow?.webContents.send('remote', remoteState); }
           else if (name === 'attention') showMain();
           else if (name === 'notify') notify(String(data?.title || 'BeamDesk'), String(data?.body || ''));
@@ -472,6 +485,63 @@ async function faceSet(patch) {
   }
   pushConfig();
   return publicConfig();
+}
+
+// --- Two-factor authentication (app/totp.js) --------------------------------
+// Every connection needs a code from the authenticator app (or a backup code)
+// after the password. The secret stays in this process; the page that serves
+// viewers asks it to check a code. With the system service, its host keeps the
+// secret and this window sets it up there and keeps a copy.
+let pendingTotp = null;
+const twoFactorState = () => ({ twoFactor: !!config.data.totpSecret, backupLeft: config.data.backupCodes.length });
+const twoFactorSecrets = () => ({ totpSecret: config.unseal(config.data.totpSecret), backupCodes: config.data.backupCodes });
+function twoFactor(op, arg) {
+  if (op === 'start') {
+    pendingTotp = totp.newSecret();
+    const qr = require('qrcode-generator');
+    const account = `${config.data.name || os.hostname()}${config.data.deviceId ? ` (${config.data.deviceId})` : ''}`;
+    const uri = totp.uri(pendingTotp, account);
+    const q = (qr.default || qr)(0, 'M'); q.addData(uri); q.make();
+    return { secret: pendingTotp.replace(/(.{4})/g, '$1 ').trim(), svg: q.createSvgTag({ cellSize: 5, margin: 3, scalable: true }) };
+  }
+  if (op === 'enable') {
+    if (!pendingTotp || totp.verify(pendingTotp, arg) <= 0) return { error: 'That code is not right. Enter the newest code the app shows, and check that the phone shows the right time.' };
+    const b = totp.newBackupCodes();
+    config.set({ totpSecret: config.seal(pendingTotp), backupCodes: b.hashes, totpUsed: totp.stepAt(Date.now()) });
+    pendingTotp = null; pushConfig();
+    return { codes: b.codes };
+  }
+  if (op === 'backup') {
+    if (!config.data.totpSecret) return { error: 'Two-factor authentication is off.' };
+    const b = totp.newBackupCodes(); config.set({ backupCodes: b.hashes }); pushConfig();
+    return { codes: b.codes };
+  }
+  if (op === 'disable') { pendingTotp = null; config.set({ totpSecret: null, backupCodes: [], totpUsed: 0 }); pushConfig(); return {}; }
+  throw new Error('Unknown two-factor operation');
+}
+/** 'ok' when `code` lets a viewer in (no two-factor authentication, a fresh
+ *  authenticator code, or an unused backup code, used up now), 'used' for an
+ *  authenticator code already used, else 'wrong'. */
+function checkCode(code) {
+  const secret = config.unseal(config.data.totpSecret);
+  if (!secret) return config.data.totpSecret ? 'wrong' : 'ok'; // sealed but unreadable: refuse
+  const step = totp.verify(secret, code, { lastUsed: config.data.totpUsed });
+  if (step > 0) { config.set({ totpUsed: step }); return 'ok'; }
+  if (step < 0) return 'used';
+  const i = totp.matchBackup(config.data.backupCodes, code);
+  if (i < 0) return 'wrong';
+  config.set({ backupCodes: config.data.backupCodes.filter((_, j) => j !== i) }); pushConfig();
+  return 'ok';
+}
+// FRONTEND: the copy, for when this window stands in for the host.
+async function keepTwoFactor() {
+  try {
+    const s = await peer?.call('2fa:secrets');
+    if (!s) return;
+    if ((s.totpSecret || null) !== config.unseal(config.data.totpSecret) || JSON.stringify(s.backupCodes || []) !== JSON.stringify(config.data.backupCodes)) {
+      config.set({ totpSecret: config.seal(s.totpSecret || null), backupCodes: Array.isArray(s.backupCodes) ? s.backupCodes : [] });
+    }
+  } catch (e) { console.error('Two-factor copy:', e.message); }
 }
 
 // --- Updates -----------------------------------------------------------------

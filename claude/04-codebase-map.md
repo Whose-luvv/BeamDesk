@@ -35,6 +35,7 @@ where the weight is.
 | --- | --- |
 | `main.js` | Starts the app: settings, server address, single instance, `app://beamdesk` protocol for the UI, permissions, screen picker, tray, IPC handlers, embedded server, Chromium switches for low delay |
 | `config.js` | Settings file `beamdesk.json` in the user data folder; `seal`/`unseal` secrets with the OS keychain (`safeStorage`), or without it (`plainSecrets`, `reseal()`) |
+| `totp.js` | Two-factor authentication: authenticator codes (RFC 6238), backup codes |
 | `updater.js` | Update in place: newer installer on the server's `/downloads.json`, download, SHA-256 check, silent install |
 | `link.js` | Host ↔ window link of the system service (WebSocket on 127.0.0.1 with a secret) |
 | `syshost.js`, `winhost.js`, `linuxhost.js` | System service per platform: state, turn on/off (UAC / pkexec), link file, console user; Windows input helper |

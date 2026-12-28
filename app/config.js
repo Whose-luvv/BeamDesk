@@ -18,6 +18,9 @@ const DEFAULTS = {
   plainSecrets: false,
   // Windows SYSTEM host: took over the ID of the first window that connected.
   adopted: false,
+  // Two-factor authentication (app/totp.js): the authenticator secret
+  // (sealed), hashes of unused backup codes, and the last code step used.
+  totpSecret: null, backupCodes: [], totpUsed: 0,
 };
 
 class Config {
@@ -46,9 +49,10 @@ class Config {
   }
   /** Switches plainSecrets and stores every secret again that way. */
   reseal(plain) {
-    const open = { accessKey: this.unseal(this.data.accessKey), passwords: this.data.devices.map((d) => this.unseal(d.password)) };
+    const open = { accessKey: this.unseal(this.data.accessKey), totp: this.unseal(this.data.totpSecret), passwords: this.data.devices.map((d) => this.unseal(d.password)) };
     this.data.plainSecrets = plain;
     this.data.accessKey = this.seal(open.accessKey);
+    this.data.totpSecret = this.seal(open.totp);
     this.data.devices = this.data.devices.map((d, i) => ({ ...d, password: this.seal(open.passwords[i]) }));
     this.save();
   }

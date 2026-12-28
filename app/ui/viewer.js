@@ -28,15 +28,15 @@ if (android) readClip = async () => android.readClipboard();
 else if (navigator.userAgent.includes('Firefox')) readClip = () => Promise.resolve(''); // would show a paste prompt each time
 
 // --- connecting ---
-function cover(title, text, { id = false, password = false, go = null, cancel = native ? 'Close' : null } = {}) {
+function cover(title, text, { id = false, password = false, code = false, go = null, cancel = native ? 'Close' : null } = {}) {
   $('cover').hidden = false;
   $('cover-title').textContent = title; $('cover-text').textContent = text;
-  $('ask-id').hidden = !id; $('ask-password').hidden = !password; $('remember-row').hidden = !native && !keeper;
+  $('ask-id').hidden = !id; $('ask-password').hidden = !password; $('ask-code').hidden = !code; $('remember-row').hidden = !native && !keeper;
   $('cover-go').hidden = !go; $('cover-go').textContent = go || '';
   $('cover-cancel').hidden = !cancel; $('cover-cancel').textContent = cancel || '';
   $('cover-card').classList.toggle('busy', !go); // still working on it
   if (!id) hideSaved();
-  if (id) $('id-input').focus(); else if (password) $('password').focus(); else if (go) $('cover-go').focus();
+  if (id) $('id-input').focus(); else if (password) $('password').focus(); else if (code) $('code').focus(); else if (go) $('cover-go').focus();
 }
 let onGo = () => {};
 $('cover-card').onsubmit = (e) => { e.preventDefault(); onGo(); };
@@ -91,6 +91,23 @@ function askPassword({ wrong, locked }) {
   onGo = () => { const p = $('password').value.trim(); if (p) { usedPassword = p; session.login(p); } };
 }
 
+// Two-factor authentication: after the password, a code from the app.
+function askCode({ wrong, used, locked }) {
+  if (locked) {
+    cover('Locked', `Too many wrong attempts. Try again in ${Math.ceil(locked / 60000)} min.`, { go: 'Try again', cancel: native ? 'Close' : 'Back' });
+    onGo = connect; return;
+  }
+  cover(params.label || params.id, used ? 'That code was just used. Wait for the next code in the app (a new one comes every 30 seconds).' : wrong ? 'That code is not right. Enter the newest code, or a backup code.' : 'This computer uses two-factor authentication. Enter the 6-digit code from your authenticator app.', { code: true, go: 'Verify' });
+  $('code').value = '';
+  if (wrong && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('cover-card').animate({ transform: ['none', 'translateX(-9px)', 'translateX(8px)', 'translateX(-5px)', 'translateX(3px)', 'none'] }, 380);
+  onGo = () => { const c = $('code').value.trim(); if (c) session.sendCode(c); };
+}
+$('code').oninput = (e) => {
+  const d = e.target.value.replace(/\D/g, '');
+  // Six digits: send at once, like phone apps do. Backup codes have letters.
+  if (/^\d{6}$/.test(d) && d.length === e.target.value.replace(/\s/g, '').length) { e.target.value = `${d.slice(0, 3)} ${d.slice(3)}`; onGo(); }
+};
+
 function connect() {
   if (keeper && !params.password) params.password = keeper.password(params.id) || '';
   resetInput();
@@ -109,7 +126,7 @@ function connect() {
     }
     cover(params.label || params.id, text, { cancel: 'Cancel' });
   })).on('source', mine(() => { video.srcObject = s.videoStream; $('audio').srcObject = s.audioStream; video.play().catch(() => {}); $('audio').play().catch(() => {}); }))
-    .on('need-password', mine(askPassword)).on('welcome', mine(welcome)).on('message', mine(onMessage))
+    .on('need-password', mine(askPassword)).on('need-code', mine(askCode)).on('welcome', mine(welcome)).on('message', mine(onMessage))
     .on('clipboard', mine((text) => { lastClip = text; Promise.resolve(writeClip(text)).catch(() => notice('Click into the page to receive the remote clipboard.')); }))
     .on('files', mine(onFileMessage));
   cover(params.label || params.id, 'Contacting the server…', { cancel: 'Cancel' });

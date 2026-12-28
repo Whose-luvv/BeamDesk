@@ -73,6 +73,11 @@
       <label class="check"><input type="checkbox" id="s-askBeforeConnect"><span>Ask me before each connection<small>Turn this off if nobody sits at this computer.</small></span></label>
     </fieldset>
     <fieldset>
+      <legend>Two-factor authentication</legend>
+      <p id="s-2fa-info" class="small soft"></p>
+      <div class="row"><button type="button" id="s-2fa-on">Turn on</button><button type="button" id="s-2fa-backup" hidden>New backup codes</button><button type="button" id="s-2fa-off" class="danger" hidden>Turn off</button></div>
+    </fieldset>
+    <fieldset>
       <legend>People connected to this computer may</legend>
       <label class="check"><input type="checkbox" id="s-allowControl"><span>Use the mouse and keyboard</span></label>
       <label class="check"><input type="checkbox" id="s-allowClipboard"><span>Share the clipboard</span></label>
@@ -84,6 +89,27 @@
       <input id="s-name" maxlength="60" aria-label="Name of this computer">
     </fieldset>
   </form>
+</dialog>
+
+<dialog id="twofactor">
+  <div id="tf-setup">
+    <h2>Two-factor authentication</h2>
+    <p class="small soft" style="margin:8px 0 14px">Scan this code with an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or Authy. The app then shows a new 6-digit code every 30 seconds, without needing the internet. Every connection to this computer will need one, after the password.</p>
+    <div class="row" style="align-items:center;gap:18px">
+      <div id="tf-qr" style="width:180px;height:180px;background:#fff;border-radius:12px;padding:6px;flex:none"></div>
+      <div class="grow"><p class="small soft" style="margin:0 0 4px">Or enter this key in the app:</p><code id="tf-secret" style="font-size:15px;word-break:break-all;user-select:all"></code></div>
+    </div>
+    <label for="tf-code" class="small soft" style="display:block;margin-top:16px">Enter the code the app shows now</label>
+    <input id="tf-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000">
+    <p id="tf-error" class="small" style="color:var(--bad);margin:6px 0 0" hidden></p>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" id="tf-cancel">Cancel</button><button type="button" id="tf-confirm" class="primary">Turn on</button></div>
+  </div>
+  <div id="tf-codes" hidden>
+    <h2>Backup codes</h2>
+    <p class="small soft" style="margin:8px 0 14px">If your phone is lost, each of these codes lets you in once instead of an app code. Keep them somewhere safe: they are shown only now.</p>
+    <pre id="tf-list" style="font-size:16px;line-height:1.7;columns:2;margin:0 0 16px;user-select:all"></pre>
+    <div class="row" style="justify-content:flex-end"><button type="button" id="tf-copy">Copy</button><button type="button" id="tf-done" class="primary">Done</button></div>
+  </div>
 </dialog>
 
 <dialog id="update">

@@ -1,5 +1,5 @@
 // The viewing side of a connection, without any user interface.
-// Events: state {state, text}, need-password {wrong, locked}, welcome, message, files-request,
+// Events: state {state, text}, need-password {wrong, locked}, need-code {wrong, locked}, welcome, message, files-request,
 // source (the picture now comes from somewhere else: use videoStream and audioStream again)
 import { Signaling } from './signaling.js';
 import { deriveKey, fingerprints, proof, randomHex, sameProof } from './auth.js';
@@ -116,6 +116,9 @@ export class ViewerSession extends EventTarget {
         this.salt = m.salt; this.nonceH = m.nonce;
         this.emit('need-password', { wrong: false, locked: m.locked }); break;
       case 'auth-fail': this.nonceH = m.nonce; this.emit('need-password', { wrong: !m.locked, locked: m.locked }); break;
+      // Two-factor authentication: the password was right, now a code.
+      case 'need-code': this.emit('need-code', { wrong: false, locked: 0 }); break;
+      case 'code-fail': this.emit('need-code', { wrong: !m.locked, used: m.why === 'used', locked: m.locked || 0 }); break;
       case 'waiting': this.state('waiting', 'Waiting for the other side to accept…'); break;
       case 'welcome':
         if (!this.ctx || !sameProof(proof(this.keyBytes, 'host', this.ctx), m.proof)) return this.fail('The other side could not prove its identity. Disconnected for your safety.');
@@ -143,6 +146,11 @@ export class ViewerSession extends EventTarget {
     this.keyBytes = await deriveKey(password, this.salt);
     this.ctx = { nonceH, nonceV: randomHex(16), fpH: fingerprints(this.pc.remoteDescription.sdp), fpV: fingerprints(this.pc.localDescription.sdp) };
     this.send({ t: 'auth', nonce: this.ctx.nonceV, proof: proof(this.keyBytes, 'viewer', this.ctx), name: this.name, links: true, relay: this.relay });
+  }
+
+  sendCode(code) {
+    this.state('connecting', 'Checking the code…');
+    this.send({ t: 'code', code: String(code).replace(/\s/g, '').slice(0, 20) });
   }
 
   // --- passing the picture on (screens shared from a browser) ---

@@ -92,6 +92,10 @@
       <label for="password" class="small soft">Password</label><input id="password" type="password" autocomplete="off">
       <label id="remember-row" class="row small"><input type="checkbox" id="remember"> Remember on this computer</label>
     </div>
+    <div id="ask-code" hidden>
+      <label for="code" class="small soft">Code from your authenticator app</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="000 000">
+      <p class="small soft" style="margin:6px 0 0">No phone at hand? A backup code works too.</p>
+    </div>
     <div class="row" style="justify-content:flex-end"><button type="button" id="cover-cancel">Cancel</button><button id="cover-go" class="primary" hidden>Connect</button></div>
   </form>
 </div>

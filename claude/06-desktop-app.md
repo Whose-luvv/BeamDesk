@@ -160,6 +160,17 @@ are stored with a `raw:` prefix. The file is written atomically with mode 600.
 - **Lockout:** after 5 wrong tries, 1 minute, doubling up to 1 hour.
 - **Ask before connect:** optional; the viewer sees "Waiting for the other side
   to accept".
+- **Two-factor authentication** (`app/totp.js`, Settings): when on, every
+  connection needs, after the password, a 6-digit code from an authenticator
+  app (TOTP, RFC 6238: SHA-1, 30 s, ±1 step) or one of 8 one-use backup
+  codes. The phone needs no internet; the computer checks with its clock.
+  Setup shows a QR code (`qrcode-generator`, made in the main process) and
+  the key, and is confirmed with a code. Kept: `totpSecret` (sealed),
+  `backupCodes` (SHA-256 only), `totpUsed` (last step, so no code works
+  twice). Only the main process checks codes (`2fa:check`); wrong codes count
+  for the lockout, a reused one does not. With the system service, the host
+  keeps it and the window sets it up there (`2fa` over the link) and keeps a
+  copy (`2fa:secrets`) for when it stands in.
 
 ## Screen capture (`app/ui/capture.js`, `app/capture/`)
 

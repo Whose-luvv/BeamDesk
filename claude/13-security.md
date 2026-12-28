@@ -22,6 +22,7 @@
 | --- | --- |
 | Password guessing | Host lockout: after 5 misses 1 min, doubling up to 1 h; one-time passwords change after each session; scrypt N=2^15 |
 | Weak permanent password | At least 10 characters |
+| Stolen or guessed password | Optional two-factor authentication: authenticator-app code (TOTP) or one-use backup code on every connection; codes cannot be replayed |
 | Stolen settings file | Secrets sealed with the OS keychain (`safeStorage`); file mode 600 |
 | Someone else claiming an ID | Token check; share IDs cannot become device IDs and vice versa |
 | Session hijack after a network change | `resume` needs the session key |

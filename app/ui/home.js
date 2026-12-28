@@ -215,6 +215,10 @@ function render() {
   $('embedded-info').className = config.embeddedError ? 'bad' : '';
   $('s-password-info').textContent = config.accessKey ? 'A permanent password is set.' : 'Not set. Only the one-time password works.';
   $('s-password-clear').hidden = !config.accessKey;
+  $('s-2fa-info').textContent = config.twoFactor
+    ? `On: every connection needs a code from your authenticator app after the password. ${config.backupLeft} backup ${config.backupLeft === 1 ? 'code' : 'codes'} left.`
+    : 'Off. Turn it on to need a code from an authenticator app on your phone for every connection, after the password.';
+  $('s-2fa-on').hidden = !!config.twoFactor; $('s-2fa-backup').hidden = $('s-2fa-off').hidden = !config.twoFactor;
   renderRestart();
 }
 for (const t of TOGGLES) $(`s-${t}`).onchange = async (e) => { await set({ [t]: e.target.checked }); host.each((s) => s.permissionsChanged()); };
@@ -228,6 +232,42 @@ $('s-password-save').onclick = async () => {
   $('s-password').value = '';
 };
 $('s-password-clear').onclick = () => set({ accessKey: null });
+// Two-factor authentication (app/totp.js in the main process).
+const tfError = (text) => { $('tf-error').textContent = text; $('tf-error').hidden = !text; };
+function showBackupCodes(codes) {
+  $('tf-setup').hidden = true; $('tf-codes').hidden = false;
+  $('tf-list').textContent = codes.join('\n');
+  if (!$('twofactor').open) $('twofactor').showModal();
+}
+$('s-2fa-on').onclick = async () => {
+  try {
+    const r = await native.twoFactor('start');
+    $('tf-qr').innerHTML = r.svg; // made by the main process from the secret
+    $('tf-secret').textContent = r.secret;
+    $('tf-setup').hidden = false; $('tf-codes').hidden = true; $('tf-code').value = ''; tfError('');
+    $('twofactor').showModal(); $('tf-code').focus();
+  } catch (e) { $('s-2fa-info').textContent = e.message; }
+};
+$('tf-confirm').onclick = async () => {
+  const r = await native.twoFactor('enable', $('tf-code').value).catch((e) => ({ error: e.message }));
+  if (r.error) { tfError(r.error); $('tf-code').select(); return; }
+  config = await native.getConfig(); render();
+  showBackupCodes(r.codes);
+};
+$('tf-code').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('tf-confirm').click(); } };
+$('tf-cancel').onclick = () => $('twofactor').close();
+$('tf-copy').onclick = (e) => copy(e.target, $('tf-list').textContent);
+$('tf-done').onclick = () => { $('tf-list').textContent = ''; $('twofactor').close(); };
+$('s-2fa-backup').onclick = async () => {
+  const r = await native.twoFactor('backup').catch((e) => ({ error: e.message }));
+  if (r.error) { $('s-2fa-info').textContent = r.error; return; }
+  config = await native.getConfig(); render(); showBackupCodes(r.codes);
+};
+$('s-2fa-off').onclick = async () => {
+  if (!confirm('Turn off two-factor authentication? Then the password alone lets people connect.')) return;
+  await native.twoFactor('disable').catch(() => {});
+  config = await native.getConfig(); render();
+};
 // After a restart: sign in by itself and lock the screen (Linux with GDM).
 const AUTO_INFO = 'After a restart this computer signs in by itself and BeamDesk locks the screen at once: you can connect, but anyone at the computer still needs the password. Asks for the administrator password once.';
 let autoError = '';
