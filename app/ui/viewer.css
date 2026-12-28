@@ -6,9 +6,16 @@ body { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) a
 #disconnect { margin-left: 6px; }
 #peer { font-weight: 700; letter-spacing: -.01em; flex: 1; min-width: 60px; }
 #ping { font-variant-numeric: tabular-nums; display: inline-block; min-width: 44px; }
-:fullscreen #bar { position: fixed; top: 0; left: 50%; transform: translate(-50%, -100%); transition: transform .25s var(--ease); animation: none; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; max-width: 100vw; }
-:fullscreen #bar.show, :fullscreen #bar:focus-within { transform: translate(-50%, 0); }
-:fullscreen #peer { flex: none; max-width: 200px; margin-right: 8px; }
+:root.full #bar { position: fixed; top: 0; left: 50%; transform: translate(-50%, -100%); transition: transform .25s var(--ease); animation: none; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; max-width: 100vw; }
+:root.full #bar.show { transform: translate(-50%, 0); }
+:root.full #peer { flex: none; max-width: 200px; margin-right: 8px; }
+/* Full screen: a small tab at the top pulls the toolbar down. */
+#handle { display: none; }
+:root.full #handle { display: grid; place-items: center; position: fixed; top: 0; left: 50%; z-index: 6; width: 64px; height: 26px; padding: 0; transform: translateX(-50%); background: rgb(0 0 0 / .72); color: #fff; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 14px 14px; transition: top .25s var(--ease), opacity .2s; opacity: .8; touch-action: manipulation; }
+:root.full #handle:hover, :root.full #handle[aria-expanded=true] { opacity: 1; }
+:root.full #handle svg { transition: transform .25s var(--ease); }
+:root.full #handle[aria-expanded=true] svg { transform: rotate(180deg); }
+:root.full #bar[hidden] ~ #handle { display: none; }
 #stage { position: relative; display: flex; grid-row: 2; grid-column: 1; outline: none; overflow: hidden; touch-action: none; user-select: none; }
 #canvas { position: relative; flex: none; margin: auto; }
 #screen { width: 100%; height: 100%; object-fit: fill; display: block; pointer-events: none; }

@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Base64;
+import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -55,6 +56,9 @@ public class MainActivity extends Activity {
         Uri a = r.getUrl(), b = Uri.parse(base);
         return !(String.valueOf(a.getScheme()).equals(b.getScheme()) && String.valueOf(a.getAuthority()).equals(b.getAuthority()));
       }
+      @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+        if (full && !url.contains("/viewer.html")) immersive(false);
+      }
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
         if (r.isForMainFrame()) { v.loadUrl("about:blank"); askServer("Cannot reach " + base + ". Check the address and your connection."); }
       }
@@ -74,6 +78,21 @@ public class MainActivity extends Activity {
   }
 
   private void open() { web.loadUrl(base + "/app.html"); }
+
+  // Full screen for the viewer: status and navigation bars hidden; a swipe
+  // from the edge shows them for a moment (sticky immersive).
+  private boolean full;
+  private void immersive(boolean on) {
+    full = on;
+    int flags = on ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION : 0;
+    getWindow().getDecorView().setSystemUiVisibility(flags);
+  }
+  @Override public void onWindowFocusChanged(boolean focus) {
+    super.onWindowFocusChanged(focus);
+    if (focus && full) immersive(true); // after a dialog or coming back to the app
+  }
+  private void goHome() { immersive(false); web.loadUrl(base + "/app.html"); }
 
   static String normalize(String in) {
     String s = in.trim().replaceAll("/+$", "");
@@ -122,7 +141,7 @@ public class MainActivity extends Activity {
     String url = String.valueOf(web.getUrl());
     if (url.contains("/viewer.html")) {
       new AlertDialog.Builder(this).setMessage("End the connection?")
-        .setPositiveButton("End", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { web.loadUrl(base + "/app.html"); } })
+        .setPositiveButton("End", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { goHome(); } })
         .setNegativeButton("Stay", null).show();
       return;
     }
@@ -142,6 +161,7 @@ public class MainActivity extends Activity {
 
     @JavascriptInterface public String server() { return base; }
     @JavascriptInterface public void changeServer() { runOnUiThread(new Runnable() { @Override public void run() { askServer(null); } }); }
+    @JavascriptInterface public void fullscreen(final boolean on) { runOnUiThread(new Runnable() { @Override public void run() { immersive(on); } }); }
     @JavascriptInterface public String version() {
       try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
     }

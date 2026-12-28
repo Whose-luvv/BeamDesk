@@ -58,7 +58,8 @@
 | 2026-12-21 | `71d7e46` | 1.0.3: desktop picture stays sharp while the screen moves; installers rebuilt |
 | 2026-12-22 | `94262af` | 1.0.4: bitrate no longer stuck low when heavy screen changes starve the encoder; installers rebuilt |
 | 2026-12-23 | `aab3366` | 1.0.5: always reachable (comes back after quit, kill, crash, upgrade), reachable after a restart on Ubuntu (automatic login + lock), online/offline dots; installers rebuilt |
-| 2026-12-23 | (this commit) | 1.1.0: sign-in and lock screen (Windows service, Ubuntu login-screen service), phone app home; installers rebuilt |
+| 2026-12-23 | `aa33dfa` | 1.1.0: sign-in and lock screen (Windows service, Ubuntu login-screen service), phone app home; installers rebuilt |
+| 2026-12-28 | (this commit) | 1.1.1 (Android only): viewer full screen with a pull-down toolbar drawer (the app hides the system bars; iPhone gets the drawer too), Disconnect from the phone app returns to its home; desktop installers stay 1.1.0 |
 
 ## Problems found during development (and fixed)
 

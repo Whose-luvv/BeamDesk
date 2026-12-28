@@ -103,7 +103,7 @@ function connect() {
     if (state === 'connected') { $('cover').hidden = true; stage.focus(); return; }
     if (state === 'ended') {
       $('bar').hidden = true; $('ad-box').hidden = true; showPanel(null); openMenu(null);
-      if (document.fullscreenElement) document.exitFullscreen();
+      leaveFullscreen();
       cover('Not connected', text, { go: 'Reconnect', cancel: native ? 'Close' : 'Back' });
       onGo = connect; return;
     }
@@ -336,20 +336,62 @@ if (native || android) setInterval(pushClipboard, native ? 500 : 1500);
 // --- toolbar ---
 const setPressed = (id, v) => $(id).setAttribute('aria-pressed', String(v));
 const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
-$('disconnect').onclick = () => { session.close(); if (native) native.close(); else { $('bar').hidden = true; showPanel(null); askId(); } };
+$('disconnect').onclick = () => {
+  session.close();
+  if (native) native.close();
+  else if (fromApp) { leaveFullscreen(); location.href = home; } // back to the app's list of computers
+  else { $('bar').hidden = true; showPanel(null); leaveFullscreen(); askId(); }
+};
 $('display').onchange = (e) => { session.send({ t: 'display', id: e.target.value }); stage.focus(); };
 $('quality').onchange = (e) => { localStorage.setItem('quality', e.target.value); session.send({ t: 'quality', q: e.target.value }); stage.focus(); };
 $('sound').onclick = () => { const on = !pressed('sound'); setPressed('sound', on); $('audio').muted = !on; session.send({ t: 'audio', on }); $('audio').play().catch(() => {}); stage.focus(); };
+// Full screen. Browsers that can, go truly full screen. The Android app hides
+// the status and navigation bars itself (its WebView has no full screen API),
+// and the iPhone has neither: there the page only puts the toolbar away.
+// Either way the toolbar then lives in a drawer that the tab at the top opens.
+let pseudoFull = false;
+const isFull = () => pseudoFull || !!document.fullscreenElement;
+function markFull() {
+  const on = isFull();
+  document.documentElement.classList.toggle('full', on);
+  $('fullscreen').textContent = on ? 'Exit full screen' : 'Full screen';
+  drawer(false);
+}
+function drawer(open) {
+  const bar = $('bar'); const handle = $('handle');
+  bar.classList.toggle('show', open);
+  handle.setAttribute('aria-expanded', String(open));
+  handle.setAttribute('aria-label', open ? 'Hide the toolbar' : 'Show the toolbar');
+  handle.style.top = open ? `${bar.offsetHeight}px` : '';
+  if (!open) openMenu(null);
+}
+function leaveFullscreen() {
+  if (pseudoFull) { pseudoFull = false; android?.fullscreen?.(false); markFull(); }
+  if (document.fullscreenElement) { navigator.keyboard?.unlock?.(); document.exitFullscreen().catch(() => {}); }
+}
 async function toggleFullscreen() {
-  if (document.fullscreenElement) { navigator.keyboard?.unlock?.(); await document.exitFullscreen(); return; }
-  await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-  // Alt+Tab, the Windows key and Escape then go to the remote computer too.
-  await navigator.keyboard?.lock?.().catch(() => {});
-  stage.focus();
+  if (isFull()) { leaveFullscreen(); return; }
+  if (!android && document.fullscreenEnabled) {
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      // Alt+Tab, the Windows key and Escape then go to the remote computer too.
+      await navigator.keyboard?.lock?.().catch(() => {});
+      stage.focus(); return;
+    } catch { /* fall through to the page's own full screen */ }
+  }
+  pseudoFull = true; android?.fullscreen?.(true); markFull(); stage.focus();
 }
 $('fullscreen').onclick = toggleFullscreen;
-document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
-document.addEventListener('mousemove', (e) => { if (document.fullscreenElement) $('bar').classList.toggle('show', e.clientY < ($('bar').classList.contains('show') ? 60 : 3)); });
+$('handle').onclick = () => { drawer(!$('bar').classList.contains('show')); };
+document.addEventListener('fullscreenchange', markFull);
+const menuOpen = () => [...document.querySelectorAll('[data-menu]')].some((b) => b.getAttribute('aria-expanded') === 'true');
+document.addEventListener('mousemove', (e) => {
+  if (!isFull() || menuOpen() || $('handle').getAttribute('aria-expanded') === 'true' && e.clientY < 120) return;
+  const show = e.clientY < ($('bar').classList.contains('show') ? 60 : 3);
+  if (show !== $('bar').classList.contains('show')) drawer(show);
+});
+// A touch on the remote screen puts the drawer away again.
+stage.addEventListener('pointerdown', () => { if (isFull() && $('bar').classList.contains('show')) drawer(false); }, true);
 function showPanel(which, focus = true) {
   for (const p of ['files', 'chat']) { $(p).hidden = p !== which; setPressed(`${p}-toggle`, p === which); }
   if (which === 'files' && !dir) browse(null);

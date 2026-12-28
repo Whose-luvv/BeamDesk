@@ -51,6 +51,15 @@ Buttons hide themselves when not allowed. For a screen shared from a browser
 Sound if the sharer shares sound. This follows the host's `allowed`
 permissions (`setAllowed()` in `viewer.js`).
 
+In full screen the toolbar moves into a drawer: a small arrow tab at the top
+centre pulls it down and back up; a touch on the remote screen also puts it
+away, and on desktops moving the mouse to the top edge opens it. Browsers that
+support it go truly full screen. The Android app's WebView cannot, so the page
+calls the bridge's `fullscreen(on)` and the app hides the status and
+navigation bars (sticky immersive); the iPhone has neither, so there the page
+only hides the toolbar. All of these set the `full` class on `<html>`. Opened
+from the phone app (`?app`), Disconnect goes back to `/app.html`.
+
 ### View menu
 Fit, original size, zoom steps (25 % to 500 %), stretch; quality
 ("Original quality" = `balanced`, "Lossless-like" = `sharp`, "Fastest" =
