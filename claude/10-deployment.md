@@ -34,13 +34,20 @@ Recommended before many users: the Starter plan (more CPU, no sleep, a disk
 for `devices.json`). Measured server capacity:
 [14-performance-and-limits.md](14-performance-and-limits.md).
 
-## Git LFS
+## Installers: served from GitHub, not Render
 
-`downloads/*.deb, *.exe, *.apk` are LFS files (`.gitattributes`). Install
-`git-lfs` before cloning or pushing, or the files become pointers. Render
-fetches LFS files when building; if it does not, the server falls back to the
-GitHub release (`RELEASE_REPO` + `RELEASE_TOKEN`, needed because the repo is
-private).
+Installers are attached to a GitHub release, not committed to `downloads/`.
+Render's free plan only includes 5 GB of bandwidth a month, and each
+installer is 100+ MB, so serving them straight from Render exhausted the
+quota in a few dozen downloads and suspended the whole workspace (hit on
+2026-12-29). The server reads `RELEASE_REPO`'s newest release and redirects
+`/downloads/<file>` there instead; GitHub's own bandwidth has no such cap.
+The repo is public (since the same date), so no `RELEASE_TOKEN` is needed.
+
+`.gitattributes` still lists `downloads/*.deb, *.exe, *.apk` as Git LFS
+files, in case anything is ever committed there again — install `git-lfs`
+before cloning or pushing, or such a file becomes a pointer, not its
+content.
 
 ## Your own server with Docker (`deploy/`)
 

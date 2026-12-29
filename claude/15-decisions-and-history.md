@@ -38,6 +38,7 @@
 | Feedback logged until SMTP | A form that pretends to send would mislead users | UI only with no server endpoint |
 | Render free plan, Singapore | Free; near the owner's users | Paid plans |
 | AdSense only in a real browser tab, never in an installed app | AdSense's own policies forbid its ads inside software applications; violating this risks the whole account | AdMob for the Android app; a hand-rolled timer that swaps/refreshes the ad — both rejected as out of scope or against policy |
+| Installers served from a public GitHub release, not committed to `downloads/` | Render's free plan caps bandwidth at 5 GB/month; each installer is 100+ MB, so a few dozen downloads served directly from Render exhausted it and suspended the whole workspace, with no way to resume without a card | Adding a card to Render; self-hosting on an owned always-on device (owner had neither) |
 
 ## Change history (git)
 
@@ -76,6 +77,14 @@
   BeamDesk every minute and the host ran `icacls` every few seconds when
   writing the link failed → no task with the service, link file written
   through the Windows API, `STARTF_FORCEOFFFEEDBACK` in the service.
+- 2026-12-29: Render's free "Hobby" plan turned out to include only 5 GB of
+  bandwidth a month. The `.deb` (98 MB) and `.exe` (117 MB) installers were
+  being served straight from Render, so a few dozen downloads used it all up
+  and Render suspended the entire workspace — no card, no further service,
+  until paid or reset. Fixed by making the GitHub repo public and publishing
+  the installers as a GitHub release instead of committing them to
+  `downloads/`; the server's existing `RELEASE_REPO` fallback now redirects
+  every download there, and GitHub's release bandwidth has no such cap.
 
 - The window lost the host's first messages (settings, state) when they
   arrived together with the welcome → listener set before any can arrive,

@@ -21,9 +21,8 @@ cd BeamDesk
 npm install
 ```
 
-The repository is private: you need access and a GitHub login or token. If
-LFS files were not fetched, `downloads/*.deb|exe|apk` are small pointer files;
-run `git lfs pull`.
+The repository is public. If LFS files were not fetched, `downloads/*.deb|exe|apk`
+(when anything is committed there) are small pointer files; run `git lfs pull`.
 
 ## Run the server (website + connection server)
 

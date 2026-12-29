@@ -42,7 +42,7 @@
 | --- | --- |
 | `downloads/*.deb` are tiny text files | Git LFS not installed when cloning: install it, `git lfs pull` |
 | Push fails about LFS / "git-lfs not found" | Install git-lfs; the repo has LFS hooks |
-| Push asks for a password or says "Repository not found" | The repo is private; use a token with access, via a credential helper. An old stored credential may be used first: check `~/.git-credentials` |
+| Push asks for a password or says "Repository not found" | Check you're using an account with push access, via a credential helper. An old stored credential may be used first: check `~/.git-credentials` |
 | Change not visible on the live site | Wait ~2 min after the push; hard-reload; compare files with `curl … | cmp` |
 | Change not visible in the desktop app | The app bundles its UI: needs a new installer ([11](11-building-and-releasing.md)) |
 | Headless browser tests flaky with timers | Add the background-throttling flags ([12](12-testing.md)) |

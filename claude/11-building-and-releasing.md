@@ -45,15 +45,16 @@ every user must uninstall and reinstall.
 2. Check `app/defaults.json` has the right server address.
 3. `npm test`.
 4. Build: `npm run dist:linux`, `npm run dist:win`, `npm run dist:android`.
-5. Copy the `.deb` and `.exe` from `dist/` to `downloads/` (the APK is
-   written there directly). Remove the old version's files from
-   `downloads/` so the site offers only the new ones.
-6. Commit (git-lfs installed!) and push. Render serves the new installers
-   after deploying.
-7. Optionally create a GitHub release with the same files (used as fallback
-   by `RELEASE_REPO`).
-8. Check the site's download tabs show the new version and sizes, install on
-   a test machine, connect to it.
+5. Create a GitHub release tagged with the version (for example `v1.3.1`) and
+   attach the `.deb`, `.exe` and `.apk` there. **Do not** commit them to
+   `downloads/`: Render's free plan only includes 5 GB of bandwidth a month,
+   and these files are 100+ MB each, so serving them straight from Render
+   exhausts it in a few dozen downloads and suspends the whole site. The
+   server reads the newest release of `RELEASE_REPO` and redirects downloads
+   to GitHub instead, which has no such limit.
+6. Check the site's download tabs show the new version and sizes (from
+   `/downloads.json`, filled in from the GitHub release), install on a test
+   machine, connect to it.
 
 Installed apps do not update themselves; users download and install the new
 version (the `.deb` and `.exe` install over the old one, settings are kept).
