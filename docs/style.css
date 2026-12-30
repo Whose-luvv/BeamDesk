@@ -1,0 +1,81 @@
+/* Black and white theme shared by the website, the desktop app and the viewer. */
+@font-face { font-family: "Host Grotesk"; src: url("/fonts/host-grotesk.woff2") format("woff2"); font-weight: 300 800; font-display: swap; }
+@font-face { font-family: "Host Grotesk"; src: url("/fonts/host-grotesk-ext.woff2") format("woff2"); font-weight: 300 800; font-display: swap; unicode-range: U+0100-02AF, U+1E00-1EFF, U+2C60-2C7F, U+A720-A7FF; }
+
+/* Light values, also for white surfaces on black pages. */
+:root, .on-white {
+  --bg: #fff; --card: #fff; --ink: #000; --soft: #5e5e5e; --line: #e2e2e2; --fill: #f3f3f3; --fill-hover: #e6e6e6;
+  --accent: #000; --accent-ink: #fff; --accent-hover: #333; --bad: #c0001a;
+}
+/* Dark values, also for black surfaces on white pages. */
+.on-black, .inverse {
+  --bg: #000; --card: #141414; --ink: #fff; --soft: #ababab; --line: #333; --fill: #242424; --fill-hover: #363636;
+  --accent: #fff; --accent-ink: #000; --accent-hover: #d6d6d6; --bad: #ff8278;
+}
+:root { color-scheme: light dark; --r: 8px; --ease: cubic-bezier(.2, .8, .2, 1); font: 15px/1.5 "Host Grotesk", system-ui, "Segoe UI", Ubuntu, sans-serif; font-synthesis: none; }
+.on-black { color-scheme: dark; } .on-white { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root:not(.on-black) { --bg: #000; --card: #141414; --ink: #fff; --soft: #ababab; --line: #333; --fill: #242424; --fill-hover: #363636; --accent: #fff; --accent-ink: #000; --accent-hover: #d6d6d6; --bad: #ff8278; }
+  .inverse { --bg: #fff; --card: #fff; --ink: #000; --soft: #5e5e5e; --line: #e2e2e2; --fill: #f3f3f3; --fill-hover: #e6e6e6; --accent: #000; --accent-ink: #fff; --accent-hover: #333; --bad: #c0001a; }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+.on-black, .on-white, .inverse { color: var(--ink); }
+h1, h2, p { margin: 0; }
+h2 { font-size: 18px; font-weight: 700; letter-spacing: -.015em; line-height: 1.3; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { border: 0; background: var(--fill); border-radius: var(--r); padding: 9px 16px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color .15s, color .15s, transform .15s var(--ease); }
+button:hover { background: var(--fill-hover); }
+button:active { transform: scale(.97); }
+button.primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.primary:hover { background: var(--accent-hover); }
+button.danger { color: var(--bad); }
+button.quiet { background: transparent; padding: 7px 12px; }
+button.quiet:hover { background: var(--fill-hover); }
+button:disabled { opacity: .45; cursor: default; transform: none; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+input:not([type=checkbox]), select { width: 100%; border: 2px solid transparent; background: var(--fill); border-radius: var(--r); padding: 10px 12px; transition: border-color .15s, background-color .15s; }
+input:not([type=checkbox]):focus, select:focus { outline: none; border-color: var(--ink); }
+input::placeholder { color: var(--soft); opacity: 1; }
+input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.soft { color: var(--soft); } .small { font-size: 13.5px; } .bad { color: var(--bad); }
+.row { display: flex; align-items: center; gap: 10px; } .grow { flex: 1; min-width: 0; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog { border: 0; border-radius: 16px; background: var(--card); color: var(--ink); padding: 28px; width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+dialog[open] { animation: pop .3s var(--ease); }
+dialog::backdrop { background: rgb(0 0 0 / .6); animation: fade .2s; }
+.chat { display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.chat p { padding: 8px 13px; border-radius: 14px 14px 14px 4px; background: var(--fill); max-width: 85%; overflow-wrap: anywhere; white-space: pre-wrap; align-self: flex-start; animation: rise .25s var(--ease); }
+.chat p.me { background: var(--accent); color: var(--accent-ink); border-radius: 14px 14px 4px 14px; align-self: flex-end; }
+
+/* The logo: a friendly computer. It blinks when it appears and when pointed at. */
+.mark { width: 30px; height: 30px; flex: none; fill: var(--ink); overflow: visible; }
+.mark .foot { stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
+.mark .eyes { fill: var(--bg); transform-box: fill-box; transform-origin: center; animation: blink 3.2s 1s 3; }
+.mark .smile { fill: none; stroke: var(--bg); stroke-width: 4; stroke-linecap: round; }
+:is(.brand, h1):hover .mark { animation: nod .5s var(--ease); }
+@keyframes blink { 0%, 90%, 100% { transform: none; } 94%, 96% { transform: scaleY(.08); } }
+@keyframes nod { 30% { transform: rotate(-9deg); } 70% { transform: rotate(7deg); } }
+
+@keyframes fade { from { opacity: 0; } }
+/* Online (green) or offline (red) in front of a saved computer's name; grey while unknown. */
+.dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #9a9a9a; box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 8%, transparent); }
+.dot.on { background: #1f9d55; box-shadow: 0 0 0 3px rgb(31 157 85 / .18); }
+.dot.off { background: #e0352b; box-shadow: 0 0 0 3px rgb(224 53 43 / .16); }
+/* A list of saved computers to pick from (viewer and website). */
+.saved { list-style: none; margin: 14px 0 0; padding: 0; text-align: left; }
+.saved li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
+.saved li:first-child { border-top: 0; }
+.saved .pick { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 4px; cursor: pointer; border-radius: 6px; }
+.saved .pick:hover { background: var(--fill); } .saved .pick:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.saved .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.saved .num { color: var(--soft); font-variant-numeric: tabular-nums; font-size: 13px; }
+.saved .forget { all: unset; cursor: pointer; color: var(--soft); padding: 4px 8px; border-radius: 6px; font-size: 13px; } .saved .forget:hover { color: var(--ink); background: var(--fill); }
+.saved-title { margin: 18px 0 0; font-size: 13px; color: var(--soft); text-align: left; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

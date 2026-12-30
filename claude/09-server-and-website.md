@@ -101,6 +101,30 @@ Design: Uber-like black and white, "Host Grotesk" font, light and dark mode
 (`prefers-color-scheme`), small rise/pop animations, reduced motion respected,
 logo = a smiling computer (`app/icon.png`, inline SVG in the header).
 
+### GitHub Pages mirror (`docs/`)
+
+A hand-maintained copy of `/` only, served free and separately from Render by
+GitHub Pages (repo Settings → Pages → branch `main`, folder `/docs`) — made
+2026-12-30 so the home page and downloads stay reachable even if Render's
+service itself is down (as it was after the bandwidth suspension; see
+[15-decisions-and-history.md](15-decisions-and-history.md)). It cannot run
+the connection server — GitHub Pages only serves files — so every link that
+needs a live connection (`/share`, `/viewer.html`, `/app.html`, `/privacy`,
+the `/feedback` POST, the presence WebSocket) is hardcoded to
+`https://beamdesk-7v2r.onrender.com` instead of relying on `location.origin`
+as `server/site/site.js` and `footer.js` do. Paths to its own assets
+(`site.css`, `style.css`, `icon.png`, `shared/*.js`) are relative, not
+root-absolute, because GitHub project pages are served under `/BeamDesk/`,
+not domain root.
+
+**Not auto-updated.** `docs/index.html`, `site.js` and `footer.js` are
+snapshots of `server/site/index.html`, `site.js` and `footer.js` with those
+substitutions; a change to the real ones (new section, new footer link,
+design tweak) does not reach `docs/` until someone copies it over by hand.
+`docs/shared/{ads,presence,signaling}.js` are unmodified copies of
+`app/ui/shared/{ads,presence,signaling}.js` and only need re-copying if those
+files change.
+
 ## Advertising (`app/ui/shared/ads.js`)
 
 Google AdSense, on the home page, the share page and the viewer's toolbar area

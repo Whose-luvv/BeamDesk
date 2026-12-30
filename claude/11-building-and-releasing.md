@@ -55,6 +55,9 @@ every user must uninstall and reinstall.
 6. Check the site's download tabs show the new version and sizes (from
    `/downloads.json`, filled in from the GitHub release), install on a test
    machine, connect to it.
+7. Update the fallback version string in `docs/site.js` (`files.ubuntu?.name
+   || 'beamdesk_<ver>_amd64.deb'`) to match. It is only shown if the live
+   `/downloads.json` fetch fails, but should still name the current release.
 
 Installed apps do not update themselves; users download and install the new
 version (the `.deb` and `.exe` install over the old one, settings are kept).

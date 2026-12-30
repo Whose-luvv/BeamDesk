@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeamDesk: free remote desktop, no sign-in</title>
+<meta name="description" content="See and control your computers from anywhere with an ID and a password. Free, no account.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://beamdesk-7v2r.onrender.com/">
+<meta property="og:title" content="BeamDesk: free remote desktop, no sign-in">
+<meta property="og:description" content="See and control your computers from anywhere with an ID and a password. Free, no account.">
+<meta property="og:image" content="https://beamdesk-7v2r.onrender.com/icon.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="BeamDesk: free remote desktop, no sign-in">
+<meta name="twitter:description" content="See and control your computers from anywhere with an ID and a password. Free, no account.">
+<meta name="twitter:image" content="https://beamdesk-7v2r.onrender.com/icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="site.css">
+<script type="module" src="footer.js"></script>
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<header class="on-black"><a href="." class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M26 46h12v10H26z"/><path class="foot" d="M17 57h30"/><rect x="3" y="5" width="58" height="43" rx="13"/><g class="eyes"><ellipse cx="22" cy="22" rx="4" ry="5.500"/><ellipse cx="42" cy="22" rx="4" ry="5.500"/></g><path class="smile" d="M21 33.500c5.500 7 16.500 7 22 0"/></svg>BeamDesk</a><nav><a href="#download">Download</a><a href="https://beamdesk-7v2r.onrender.com/share">Share screen</a><a href="https://beamdesk-7v2r.onrender.com/viewer.html">Connect in browser</a></nav></header>
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+    <h1>Your computer, from anywhere</h1>
+    <p class="lead">Type an ID and a password to see and control another computer. Free, with no account and no sign-in.</p>
+    <form id="go"><label for="rid">Remote ID</label><div class="row"><input id="rid" inputmode="numeric" autocomplete="off" placeholder="000 000 000" maxlength="11"><button class="primary">Connect</button></div><p id="err" class="bad small" role="alert"></p></form>
+    <div id="saved-box" hidden><p class="saved-title">Your computers</p><ul id="saved" class="saved"></ul></div>
+    <p class="alt">No app on this computer? <a href="https://beamdesk-7v2r.onrender.com/share">Share your screen from the browser</a></p>
+    </div>
+    <div class="scene">
+      <svg viewBox="0 0 560 440" role="img" aria-label="A phone controlling a laptop: the pointer and windows move on both screens at once">
+        <rect x="50" y="44" width="388" height="254" rx="14" fill="#1c1c1c" stroke="#fff" stroke-width="2"/>
+        <g transform="translate(64 58) scale(1.125)">
+          <rect width="320" height="200" rx="4" fill="#fff"/>
+          <rect y="184" width="320" height="16" fill="#000" opacity=".08"/>
+          <rect x="18" y="20" width="26" height="22" rx="3" fill="#000" opacity=".16"/><rect x="18" y="54" width="26" height="22" rx="3" fill="#000" opacity=".16"/>
+          <rect x="30" y="158" width="30" height="24" rx="5" fill="#000"/>
+          <g class="win"><rect x="72" y="24" width="206" height="136" rx="6" fill="#000"/><circle cx="265" cy="36" r="4" fill="#fff"/><rect x="86" y="32" width="62" height="7" rx="3.500" fill="#fff"/>
+            <rect x="86" y="58" width="178" height="38" rx="3" fill="#fff" opacity=".2"/><rect x="86" y="108" width="120" height="6" rx="3" fill="#fff" opacity=".55"/><rect x="86" y="122" width="150" height="6" rx="3" fill="#fff" opacity=".55"/><rect x="86" y="136" width="90" height="6" rx="3" fill="#fff" opacity=".55"/></g>
+          <g class="move"><circle class="tap" r="13" fill="none" stroke="#808080" stroke-width="3"/><path d="M0 0v21l5.500-5 4 9 4.500-2-4-8.700h7.500z" fill="#000" stroke="#fff" stroke-width="1.800" stroke-linejoin="round"/></g>
+        </g>
+        <path d="M22 298h444l-14 18a10 10 0 0 1-8 4H44a10 10 0 0 1-8-4z" fill="#fff"/>
+        <path class="link" d="M150 320v38a14 14 0 0 0 14 14h138" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        <rect x="304" y="262" width="226" height="134" rx="18" fill="#000" stroke="#fff" stroke-width="3"/>
+        <g transform="translate(322 273) scale(.56)">
+          <rect width="320" height="200" rx="4" fill="#fff"/>
+          <rect y="184" width="320" height="16" fill="#000" opacity=".08"/>
+          <rect x="18" y="20" width="26" height="22" rx="3" fill="#000" opacity=".16"/><rect x="18" y="54" width="26" height="22" rx="3" fill="#000" opacity=".16"/>
+          <rect x="30" y="158" width="30" height="24" rx="5" fill="#000"/>
+          <g class="win"><rect x="72" y="24" width="206" height="136" rx="6" fill="#000"/><circle cx="265" cy="36" r="4" fill="#fff"/><rect x="86" y="32" width="62" height="7" rx="3.500" fill="#fff"/>
+            <rect x="86" y="58" width="178" height="38" rx="3" fill="#fff" opacity=".2"/><rect x="86" y="108" width="120" height="6" rx="3" fill="#fff" opacity=".55"/><rect x="86" y="122" width="150" height="6" rx="3" fill="#fff" opacity=".55"/><rect x="86" y="136" width="90" height="6" rx="3" fill="#fff" opacity=".55"/></g>
+          <g class="move"><circle class="tap" r="13" fill="none" stroke="#808080" stroke-width="3"/><path d="M0 0v21l5.500-5 4 9 4.500-2-4-8.700h7.500z" fill="#000" stroke="#fff" stroke-width="1.800" stroke-linejoin="round"/></g>
+        </g>
+        <rect x="513" y="314" width="4" height="30" rx="2" fill="#fff"/>
+      </svg>
+    </div>
+  </section>
+
+  <div id="ad-box" hidden></div>
+
+  <section id="download">
+    <h2>Download</h2>
+    <p class="soft">Install it on the computer you want to reach, and on any device you want to connect from.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-ubuntu" aria-controls="p-ubuntu">Ubuntu / Debian</button>
+      <button role="tab" id="tab-windows" aria-controls="p-windows">Windows</button>
+      <button role="tab" id="tab-android" aria-controls="p-android">Android</button>
+      <button role="tab" id="tab-iphone" aria-controls="p-iphone">iPhone / iPad</button>
+    </div>
+
+    <div id="p-ubuntu" role="tabpanel" aria-labelledby="tab-ubuntu">
+      <p><a class="get" data-kind="ubuntu">Download the .deb package</a></p>
+      <div id="after" hidden><p><b>Your download has started.</b> When it is finished, open a terminal (Ctrl+Alt+T) and run:</p><pre data-cmd="installed"></pre></div>
+      <h3>Or do everything in the terminal</h3>
+      <p>Copy these lines, paste them into a terminal and press Enter. It asks for your computer's password once.</p>
+      <pre data-cmd="all"></pre>
+      <details><summary>What each command does, and checking the file</summary>
+        <p>Download the package to your Downloads folder:</p><pre data-cmd="get"></pre>
+        <p>Check that it arrived unchanged. It must print “OK”:</p><pre data-cmd="check"></pre>
+        <p>Install it together with what it needs:</p><pre data-cmd="install"></pre>
+        <p>Start it, connected to this server:</p><pre data-cmd="start"></pre>
+        <p>See whether it is running in the background:</p><pre data-cmd="status"></pre>
+      </details>
+      <details><summary>Uninstall BeamDesk</summary>
+        <p>This removes BeamDesk and everything it saved on this computer (your device ID, password and settings). Paste these into a terminal (Ctrl+Alt+T):</p>
+        <pre data-cmd="uninstall"></pre>
+      </details>
+    </div>
+
+    <div id="p-windows" role="tabpanel" aria-labelledby="tab-windows" hidden>
+      <p><a class="get" data-kind="windows">Download for Windows</a></p>
+      <ol><li>Open the downloaded file. No commands are needed.</li><li>If Windows shows “Windows protected your PC”, choose <b>More info</b>, then <b>Run anyway</b>. It appears because the installer is not signed with a paid certificate.</li><li>Choose <b>Yes</b> when Windows asks for administrator approval. BeamDesk installs a small service, so you can connect at the sign-in screen after a restart and while the computer is locked (Windows+L).</li><li>BeamDesk opens and shows its ID. If it asks for a server, or you used another one before, enter this address in <b>Settings</b>:</li></ol><pre data-cmd="address"></pre>
+    </div>
+
+    <div id="p-android" role="tabpanel" aria-labelledby="tab-android" hidden>
+      <p><a class="get" data-kind="android">Download for Android</a></p>
+      <ol><li>Open the downloaded file and allow your browser to install apps when Android asks.</li><li>Open BeamDesk. If it asks for a server, enter this address:</li></ol><pre data-cmd="address"></pre>
+      <p class="soft">The phone app controls your computers. It does not share the phone's own screen.</p>
+    </div>
+
+    <div id="p-iphone" role="tabpanel" aria-labelledby="tab-iphone" hidden>
+      <p>On iPhone and iPad, BeamDesk installs from Safari instead of the App Store.</p>
+      <ol><li>Open this page in <b>Safari</b> on your iPhone and go to <a href="https://beamdesk-7v2r.onrender.com/app.html">the BeamDesk app</a>.</li><li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</li><li>Start BeamDesk from its new icon.</li></ol>
+      <p class="soft">It controls your computers. It does not share the phone's own screen.</p>
+    </div>
+  </section>
+
+  <section class="setup">
+    <h2>Set it up once, reach it any time</h2>
+    <ol class="steps">
+      <li><b>Install it</b> on the computer you want to reach. It shows an ID and a one-time password.</li>
+      <li><b>Set a permanent password</b> in Settings if you want to connect when nobody is there.</li>
+      <li><b>Connect</b> from any other device with the ID and password. BeamDesk runs in the background, so nobody has to open it.</li>
+    </ol>
+    <p class="soft">The computer has to be switched on, logged in and online.</p>
+  </section>
+</main>
+</body>
+</html>
