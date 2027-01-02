@@ -36,6 +36,23 @@ test('website and downloads, and nothing else', async (t) => {
   fs.writeFileSync(path.join(s.dir, 'b.exe'), 'version https://git-lfs.github.com/spec/v1\n'); assert.equal((await (await get('/downloads.json')).json()).windows, undefined);
   for (const p of ['/downloads/d.json', '/downloads/..%2fd.json', '/..%2f..%2fpackage.json', '/%2e%2e/main.js', '/main.js', '/config.js', '/site/..%2findex.js']) assert.equal((await get(p)).status, 404, p);
 });
+test('GitHub refuses the release list: installers still come from GitHub, not from this server', async (t) => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, o) => (String(url).startsWith('https://api.github.com/') ? Promise.resolve(new Response('{}', { status: 403 })) : real(url, o));
+  t.after(() => { globalThis.fetch = real; });
+  const version = require('../package.json').version;
+  const s = await startServer({ port: 0, releaseRepo: 'Whose-luvv/BeamDesk', downloadsDir: '/nonexistent' });
+  t.after(() => s.close());
+  const files = await (await real(`http://127.0.0.1:${s.port}/downloads.json`)).json();
+  for (const kind of ['windows', 'ubuntu', 'android']) {
+    assert.ok(files[kind].name.startsWith(`beamdesk_${version}`), 'server/release.json names the current version');
+    assert.match(files[kind].sha256, /^[0-9a-f]{64}$/);
+    const r = await real(`http://127.0.0.1:${s.port}/downloads/${files[kind].name}`, { redirect: 'manual' });
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.get('location'), `https://github.com/Whose-luvv/BeamDesk/releases/download/v${version}/${files[kind].name}`);
+  }
+});
+
 test('installers of a GitHub release, fixed relay login, client address header', async (t) => {
   const f = releaseFiles({ assets: [{ name: 'b_1.exe', size: 5, updated_at: '2026-01-01T00:00:00Z', digest: 'sha256:' + 'a'.repeat(64), browser_download_url: 'https://x/b_1.exe', url: 'https://api/x' }, { name: 'notes.txt' }, { name: 'bad name.deb' }] });
   assert.deepEqual(Object.keys(f), ['windows']); assert.equal(f.windows.sha256, 'a'.repeat(64));

@@ -81,17 +81,23 @@ async function listDownloads(dir) {
 }
 // Hosts without room for the installers offer those of the newest GitHub release.
 const RELEASE_TTL_MS = 10 * 60_000;
+const RELEASE_RETRY_MS = 60_000; // after GitHub did not answer
+// GitHub allows 60 API calls an hour from one address, and Render's free
+// services share theirs, so it may refuse. Until it answers, the release named
+// in release.json is offered (update that file with every release).
+const KNOWN_RELEASE = require('./release.json');
 const releases = new Map(); // repo -> { at, files }
 const githubHeaders = (token, accept) => ({ 'user-agent': 'beamdesk-server', accept, ...(token ? { authorization: `Bearer ${token}` } : {}) });
-async function releaseDownloads(repo, token) {
+async function releaseDownloads(repo, token, log = () => {}) {
   const known = releases.get(repo);
-  if (known && Date.now() - known.at < RELEASE_TTL_MS) return known.files;
-  let files = known?.files || {};
+  if (known && Date.now() - known.at < (known.ok ? RELEASE_TTL_MS : RELEASE_RETRY_MS)) return known.files;
+  let files = known?.files || (repo === KNOWN_RELEASE.repo ? KNOWN_RELEASE.files : {});
+  let ok = false;
   try {
     const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: githubHeaders(token, 'application/vnd.github+json'), signal: AbortSignal.timeout(10_000) });
-    if (r.ok) files = releaseFiles(await r.json());
-  } catch { /* keep what we had */ }
-  releases.set(repo, { at: Date.now(), files });
+    if (r.ok) { files = releaseFiles(await r.json()); ok = true; } else log(`GitHub release list: HTTP ${r.status}, ${r.headers.get('x-ratelimit-remaining') ?? '?'} calls left. Using the last known release.`);
+  } catch (e) { log(`GitHub release list: ${e.message}. Using the last known release.`); }
+  releases.set(repo, { at: Date.now(), ok, files });
   return files;
 }
 function releaseFiles(release) {
@@ -104,7 +110,7 @@ function releaseFiles(release) {
   return out;
 }
 async function allDownloads(opts) {
-  return { ...(opts.releaseRepo ? await releaseDownloads(opts.releaseRepo, opts.releaseToken) : {}), ...await listDownloads(opts.downloadsDir) };
+  return { ...(opts.releaseRepo ? await releaseDownloads(opts.releaseRepo, opts.releaseToken, opts.log) : {}), ...await listDownloads(opts.downloadsDir) };
 }
 async function download(opts, name, req, res) {
   const f = Object.values(await allDownloads(opts)).find((d) => d.name === name);

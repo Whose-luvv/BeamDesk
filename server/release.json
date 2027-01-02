@@ -1,0 +1,29 @@
+{
+  "repo": "Whose-luvv/BeamDesk",
+  "files": {
+    "android": {
+      "name": "beamdesk_1.3.1.apk",
+      "size": 29174,
+      "time": 1798557285000,
+      "sha256": "ac6ea8f3fb1fda82b620b706d4a2729d7de5e2a4db8e6c6b4818cb9b52edafd3",
+      "url": "https://github.com/Whose-luvv/BeamDesk/releases/download/v1.3.1/beamdesk_1.3.1.apk",
+      "api": "https://api.github.com/repos/Whose-luvv/BeamDesk/releases/assets/965801685"
+    },
+    "ubuntu": {
+      "name": "beamdesk_1.3.1_amd64.deb",
+      "size": 102428656,
+      "time": 1798557323000,
+      "sha256": "f9cca312b4220b243e2785c79efd3c5c8bb6c35e23822f3dab5590e872543910",
+      "url": "https://github.com/Whose-luvv/BeamDesk/releases/download/v1.3.1/beamdesk_1.3.1_amd64.deb",
+      "api": "https://api.github.com/repos/Whose-luvv/BeamDesk/releases/assets/965801866"
+    },
+    "windows": {
+      "name": "beamdesk_1.3.1_x64.exe",
+      "size": 122594151,
+      "time": 1798557354000,
+      "sha256": "d7f1a88678b3af90b6ed8a8f845d1874975a4f2959562c93caec4924efc57f8f",
+      "url": "https://github.com/Whose-luvv/BeamDesk/releases/download/v1.3.1/beamdesk_1.3.1_x64.exe",
+      "api": "https://api.github.com/repos/Whose-luvv/BeamDesk/releases/assets/965805615"
+    }
+  }
+}

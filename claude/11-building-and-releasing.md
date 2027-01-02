@@ -52,10 +52,15 @@ every user must uninstall and reinstall.
    exhausts it in a few dozen downloads and suspends the whole site. The
    server reads the newest release of `RELEASE_REPO` and redirects downloads
    to GitHub instead, which has no such limit.
-6. Check the site's download tabs show the new version and sizes (from
+6. Update `server/release.json` (names, sizes, times, SHA-256, links) to the
+   new release and push it. The server offers it while GitHub refuses its API
+   calls: 60 an hour per address, and Render's free services share theirs, so
+   without it the download tabs are empty (happened on 2027-01-03). `npm test`
+   fails when its version differs from `package.json`.
+7. Check the site's download tabs show the new version and sizes (from
    `/downloads.json`, filled in from the GitHub release), install on a test
    machine, connect to it.
-7. Update the fallback version string in `docs/site.js` (`files.ubuntu?.name
+8. Update the fallback version string in `docs/site.js` (`files.ubuntu?.name
    || 'beamdesk_<ver>_amd64.deb'`) to match. It is only shown if the live
    `/downloads.json` fetch fails, but should still name the current release.
 
